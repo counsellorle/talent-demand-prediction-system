@@ -1,0 +1,12 @@
+# 真实环境变量禁止入库，仅提交 .env.example
+.env
+**/.env
+!**/.env.example
+
+# 缓存与临时目录（全部在 F 盘项目内）
+.cache/
+
+# 构建产物
+backend/target/
+frontend/dist/
+frontend/node_modules/

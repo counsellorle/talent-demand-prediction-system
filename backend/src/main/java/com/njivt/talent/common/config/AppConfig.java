@@ -2,6 +2,9 @@ package com.njivt.talent.common.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.njivt.talent.ai.validation.AiResultValidator;
+import com.njivt.talent.governance.repository.InMemoryQualityRepository;
+import com.njivt.talent.governance.repository.QualityRepository;
+import com.njivt.talent.governance.service.QualityGateService;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
@@ -25,5 +28,16 @@ public class AppConfig {
     @Bean
     public AiResultValidator aiResultValidator(ObjectMapper mapper) {
         return new AiResultValidator(mapper);
+    }
+
+    /** M1 质量门禁装配：内存仓储，后续替换为 MyBatis 实现（db-design.md V3）。 */
+    @Bean
+    public QualityRepository qualityRepository() {
+        return new InMemoryQualityRepository();
+    }
+
+    @Bean
+    public QualityGateService qualityGateService(QualityRepository repository) {
+        return new QualityGateService(repository);
     }
 }

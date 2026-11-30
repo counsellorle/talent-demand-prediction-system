@@ -9,6 +9,9 @@ public enum ErrorCode {
     CONFIG_ERROR("E900", "配置错误"),
     AI_GATEWAY_TIMEOUT("E501", "大模型网关超时"),
     AI_OUTPUT_INVALID("E502", "大模型输出结构非法"),
+    SOURCE_TRACE_MISSING("E410", "来源溯源信息缺失"),
+    QUALITY_GATE_BLOCKED("E411", "质量问题未处理，禁止用于分析"),
+    DATA_SOURCE_ILLEGAL("E412", "数据源非合法公开来源"),
     NOT_FOUND("E404", "资源不存在"),
     UNAUTHORIZED("E401", "未认证"),
     FORBIDDEN("E403", "无权访问");

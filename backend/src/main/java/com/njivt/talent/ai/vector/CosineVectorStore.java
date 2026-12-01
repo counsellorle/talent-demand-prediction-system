@@ -1,39 +1,17 @@
 package com.njivt.talent.ai.vector;
 
-import org.springframework.stereotype.Component;
-
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
 /**
- * 基于内存 + MySQL BLOB 的向量检索实现（ADR-05，M0 骨架）。
- * M0：相似度计算与 Top-K 逻辑（可独立测试，不依赖数据库）。
- * M2：接入 skill_embedding 表的读写（JdbcTemplate / MyBatis-Plus）。
+ * 余弦相似度算法与 BLOB 序列化工具（ADR-05）。
+ * 存储/检索由 VectorStore 实现承担：InMemoryVectorStore（默认）或 JdbcVectorStore（MySQL）。
  */
-@Component
-public class CosineVectorStore implements VectorStore {
+public class CosineVectorStore {
 
-    @Override
-    public void upsert(Long tagId, String modelVersion, float[] embedding) {
-        throw new UnsupportedOperationException("M2 实现：写入 MySQL skill_embedding");
-    }
-
-    @Override
-    public List<VectorRecord> loadAll(String modelVersion) {
-        throw new UnsupportedOperationException("M2 实现：按 model_version 从 MySQL 加载向量");
-    }
-
-    @Override
-    public List<SimilarityHit> search(String modelVersion, float[] query, int topK) {
-        throw new UnsupportedOperationException("M2 实现：加载向量后调用 similaritySearch");
-    }
-
-    @Override
-    public void deleteByModelVersion(String modelVersion) {
-        throw new UnsupportedOperationException("M2 实现：按 model_version 删除向量");
-    }
+    private CosineVectorStore() { }
 
     /** 余弦相似度；维度不一致或零向量显式抛错（失败显式原则）。 */
     public static double cosine(float[] a, float[] b) {
@@ -50,13 +28,14 @@ public class CosineVectorStore implements VectorStore {
         return dot / (Math.sqrt(na) * Math.sqrt(nb));
     }
 
-    /** 内存 Top-K 检索（M2 由 search 调用）。 */
-    public static List<SimilarityHit> similaritySearch(List<VectorRecord> records, float[] query, int topK) {
-        List<SimilarityHit> hits = new ArrayList<>();
-        for (VectorRecord r : records) {
-            hits.add(new SimilarityHit(r.getTagId(), cosine(query, r.getEmbedding())));
+    /** 内存 Top-K 检索（由 VectorStore.search 调用）。 */
+    public static List<VectorStore.SimilarityHit> similaritySearch(
+            List<VectorStore.VectorRecord> records, float[] query, int topK) {
+        List<VectorStore.SimilarityHit> hits = new ArrayList<>();
+        for (VectorStore.VectorRecord r : records) {
+            hits.add(new VectorStore.SimilarityHit(r.getTagId(), cosine(query, r.getEmbedding())));
         }
-        hits.sort(Comparator.comparingDouble(SimilarityHit::getScore).reversed());
+        hits.sort(Comparator.comparingDouble(VectorStore.SimilarityHit::getScore).reversed());
         return hits.size() <= topK ? hits : new ArrayList<>(hits.subList(0, topK));
     }
 

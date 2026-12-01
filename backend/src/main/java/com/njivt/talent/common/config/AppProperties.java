@@ -54,6 +54,14 @@ public class AppProperties {
         @NotNull @Positive(message = "app.ai-service.max-retries 必须为正数")
         private Integer maxRetries = 2;
 
+        /** T-019：对话模型名，配置化切换国产/主流模型，禁止硬编码。 */
+        @NotBlank(message = "app.ai-service.chat-model 必填，对话模型名")
+        private String chatModel = "default";
+
+        /** T-019：向量模型名，切换须重建向量（ADR-05）。 */
+        @NotBlank(message = "app.ai-service.embed-model 必填，向量模型名")
+        private String embedModel = "default";
+
         public String getLlmGatewayUrl() { return llmGatewayUrl; }
         public void setLlmGatewayUrl(String v) { this.llmGatewayUrl = v; }
         public String getApiKey() { return apiKey; }
@@ -62,6 +70,10 @@ public class AppProperties {
         public void setTimeoutMs(Integer v) { this.timeoutMs = v; }
         public Integer getMaxRetries() { return maxRetries; }
         public void setMaxRetries(Integer v) { this.maxRetries = v; }
+        public String getChatModel() { return chatModel; }
+        public void setChatModel(String v) { this.chatModel = v; }
+        public String getEmbedModel() { return embedModel; }
+        public void setEmbedModel(String v) { this.embedModel = v; }
     }
 
     public static class Trace {

@@ -1,6 +1,7 @@
 package com.njivt.talent.common.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.njivt.talent.ai.gateway.RetryPolicy;
 import com.njivt.talent.ai.validation.AiResultValidator;
 import com.njivt.talent.governance.repository.InMemoryQualityRepository;
 import com.njivt.talent.governance.repository.QualityRepository;
@@ -23,6 +24,12 @@ public class AppConfig {
                 .setConnectTimeout(Duration.ofMillis(props.getAiService().getTimeoutMs()))
                 .setReadTimeout(Duration.ofMillis(props.getAiService().getTimeoutMs()))
                 .build();
+    }
+
+    /** T-020：max-retries 为重试次数，总尝试次数 = 1 + 重试次数。 */
+    @Bean
+    public RetryPolicy retryPolicy(AppProperties props) {
+        return new RetryPolicy(1 + props.getAiService().getMaxRetries());
     }
 
     @Bean

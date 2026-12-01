@@ -52,6 +52,41 @@ public class AiService {
         return validator.validate(raw, requiredFields);
     }
 
+    /**
+     * 通用调用（数组字段版）：额外校验必需数组非空且元素含指定子字段（T-022/AC-08）。
+     */
+    public JsonNode generateStructuredArray(String templateName, String version,
+                                            Map<String, Object> variables,
+                                            String arrayField, String... elementFields) {
+        String prompt = prompts.render(templateName, version, variables);
+        String raw = gateway.generate(prompt);
+        return validator.validateArrayField(raw, arrayField, elementFields);
+    }
+
+    /**
+     * T-023 技能抽取（AC-08）：岗位文本 → 结构化技能标签。
+     * 返回含 skills 数组（每项含 name/category），失败显式不臆造。
+     */
+    public JsonNode extract(String position, String description) {
+        Map<String, Object> vars = new java.util.HashMap<>();
+        vars.put("position", position == null ? "" : position);
+        vars.put("description", description == null ? "" : description);
+        return generateStructuredArray("skill_extract", null, vars, "skills", "name", "category");
+    }
+
+    /**
+     * T-024 预测结论（AC-12/14）：维度数据 → 结构化预测结论与解读。
+     * conclusion/highlights/sources 必需；数据来源链路可追溯（INV-11）。
+     */
+    public JsonNode predict(String subject, String dimension, String dimensionData) {
+        Map<String, Object> vars = new java.util.HashMap<>();
+        vars.put("subject", subject == null ? "" : subject);
+        vars.put("dimension", dimension == null ? "" : dimension);
+        vars.put("dimensionData", dimensionData == null ? "" : dimensionData);
+        return generateStructured("prediction_conclusion", null, vars,
+                "conclusion", "highlights", "sources");
+    }
+
     /** 向量化（供 M2 标签入库与语义检索调用）。 */
     public float[] embed(String text) {
         return gateway.embed(text);

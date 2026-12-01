@@ -55,6 +55,10 @@ app:
     api-key: ${AI_LLM_API_KEY:}
     timeout-ms: ${AI_LLM_TIMEOUT_MS:30000}
     max-retries: ${AI_LLM_MAX_RETRIES:2}
+    chat-model: ${AI_CHAT_MODEL:default}
+    embed-model: ${AI_EMBED_MODEL:default}
+  vector:
+    store: ${VECTOR_STORE:memory}
   trace:
     header-name: X-Trace-Id
 

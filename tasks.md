@@ -246,6 +246,14 @@
 
 ### M4 课程与调整
 
+> **执行状态（2026-12-01）：已完成（T-037~T-044 全部实现）。**
+> - 后端新增 `com.njivt.talent.curriculum` 域：课程体系/知识技能点/项目案例查询（AC-17~19，映射与环节缺口显式标注）、课程更新建议提交与审批（INV-10，审批后生效）、年度调整建议与缺口暴露（AC-20/21，先证后码）、年度报告触发与归档（AC-22，来源链路可追溯）。
+> - API：`GET /courses`、`GET /knowledge-points`、`GET /project-cases`、`GET /curriculum/delivery-check`、`POST /course-updates`、`POST /course-updates/{id}/approve`、`GET /course-updates`、`GET /adjustments`、`POST /adjustments`、`POST /adjustments/{id}/confirm`、`GET /adjustments/annual-check`、`POST /reports/annual/generate`、`GET /reports/annual/{id}`。
+> - 数据库：V7（`course_update`/`adjustment`，含 INV-11 `source_refs`）与 V8（课程体系/技能点/全环节项目案例基线数据，幂等）在真实 MySQL 8 迁移成功。
+> - 前端：课程与调整页面（课程浏览/技能点映射状态/项目案例下载/更新建议提交审批/年度调整确认/报告归档），含三态与缺口显式标注。
+> - 验证：全量后端测试 131 用例通过（含真实库 V7/V8，0 失败）；前端 `npm run build` 通过；端到端 HTTP 冒烟：基线加载、缺口暴露、课程更新提交 PENDING→审批 APPROVED→课程生效、4 项建议确认后达标、报告归档带来源链路全部通过。
+> - 说明：技能点 `tag_id` 留空显式标记 UNMAPPED（AC-18 不以空映射冒充已关联，待技能分析结果回填）；本报告归档为薄领域层，年度定时触发由 M5 调度适配层接入（ADR-07）。
+
 #### T-037 课程与知识库 API [REQ-12] [REQ-13] [AC-17] [AC-18]
 - **范围**：GET /courses、GET /knowledge-points；课程体系不少于1套；技能点与技能分析结果衔接。
 - **验证**：测试 `AC-17_交付1套课程体系`、`AC-18_知识技能点与技能分析衔接`。

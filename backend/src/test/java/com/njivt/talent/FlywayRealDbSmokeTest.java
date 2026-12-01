@@ -41,6 +41,27 @@ class FlywayRealDbSmokeTest {
             assertTrue(tables.contains("prediction_model"), "V6 prediction_model 应已迁移");
             assertTrue(tables.contains("prediction_result"), "V6 prediction_result 应已迁移");
             assertTrue(tables.contains("model_evaluation"), "V6 model_evaluation 应已迁移");
+            assertTrue(tables.contains("course_update"), "V7 course_update 应已迁移");
+            assertTrue(tables.contains("adjustment"), "V7 adjustment 应已迁移");
+
+            // INV-11 调整建议来源链路字段就位
+            try (ResultSet rs = conn.getMetaData().getColumns(null, null, "adjustment", "source_refs")) {
+                assertTrue(rs.next(), "adjustment 应有 source_refs 列（INV-11）");
+            }
+            // INV-10 更新建议审批状态字段就位
+            try (ResultSet rs = conn.getMetaData().getColumns(null, null, "course_update", "status")) {
+                assertTrue(rs.next(), "course_update 应有 status 列（INV-10）");
+            }
+            // AC-17/INV-05：至少 1 套 ACTIVE 课程体系（V8 基线）
+            try (java.sql.Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM course WHERE status='ACTIVE'")) {
+                assertTrue(rs.next() && rs.getInt(1) >= 1, "至少 1 套 ACTIVE 课程体系（AC-17/INV-05）");
+            }
+            // AC-19：项目案例覆盖软件工程全环节（V8 基线）
+            try (java.sql.Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT COUNT(DISTINCT phase) FROM project_case")) {
+                assertTrue(rs.next() && rs.getInt(1) >= 6, "项目案例覆盖 6 个软件工程环节（AC-19）");
+            }
 
             // INV-01 溯源三字段就位（skill_tag 与 prediction_result 均须具备）
             try (ResultSet rs = conn.getMetaData().getColumns(null, null, "skill_tag", "source_channel")) {

@@ -1,0 +1,147 @@
+import http, { unwrap } from './client'
+import type { ApiResponse } from '@/types/api'
+
+/** 课程体系【REQ-12】【AC-17】 */
+export interface Course {
+  id: number
+  courseName: string
+  courseType: string | null
+  description: string | null
+  status: string
+}
+
+/** 知识技能点【REQ-13】【AC-18】 */
+export interface KnowledgePoint {
+  id: number
+  pointName: string
+  courseId: number
+  tagId: number | null
+  mappingStatus: 'MAPPED' | 'UNMAPPED'
+  mappingNote: string | null
+}
+
+/** 项目案例【REQ-14】【AC-19】 */
+export interface ProjectCase {
+  id: number
+  caseName: string
+  phase: string
+  description: string | null
+  resourceUrl: string | null
+}
+
+/** 项目案例覆盖情况（缺环节显式） */
+export interface ProjectCaseCoverage {
+  cases: ProjectCase[]
+  coveredPhases: string[]
+  missingPhases: string[]
+  fullCoverage: boolean
+}
+
+/** 交付检查结果（AC-17/18/19，缺口显式） */
+export interface DeliveryCheck {
+  passed: boolean
+  issues: string[]
+}
+
+export async function queryCourses(): Promise<Course[]> {
+  const resp = await http.get<ApiResponse<Course[]>>('/courses')
+  return unwrap(resp)
+}
+
+export async function queryKnowledgePoints(): Promise<KnowledgePoint[]> {
+  const resp = await http.get<ApiResponse<KnowledgePoint[]>>('/knowledge-points')
+  return unwrap(resp)
+}
+
+export async function queryProjectCases(): Promise<ProjectCaseCoverage> {
+  const resp = await http.get<ApiResponse<ProjectCaseCoverage>>('/project-cases')
+  return unwrap(resp)
+}
+
+export async function queryDeliveryCheck(): Promise<DeliveryCheck> {
+  const resp = await http.get<ApiResponse<DeliveryCheck>>('/curriculum/delivery-check')
+  return unwrap(resp)
+}
+
+/** 课程更新建议【REQ-14】【INV-10】 */
+export interface CourseUpdate {
+  id: number
+  courseId: number
+  proposerId: number
+  proposal: string
+  status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  approverId: number | null
+  approvedAt: string | null
+}
+
+export interface SubmitUpdatePayload {
+  courseId: number
+  proposerId: number
+  proposal: string
+}
+
+export async function submitCourseUpdate(payload: SubmitUpdatePayload): Promise<CourseUpdate> {
+  const resp = await http.post<ApiResponse<CourseUpdate>>('/course-updates', payload)
+  return unwrap(resp)
+}
+
+export async function approveCourseUpdate(id: number, approverId: number): Promise<CourseUpdate> {
+  const resp = await http.post<ApiResponse<CourseUpdate>>(`/course-updates/${id}/approve`, { approverId })
+  return unwrap(resp)
+}
+
+export async function queryCourseUpdates(): Promise<CourseUpdate[]> {
+  const resp = await http.get<ApiResponse<CourseUpdate[]>>('/course-updates')
+  return unwrap(resp)
+}
+
+/** 年度调整建议【REQ-15】【AC-20/21】 */
+export interface Adjustment {
+  id: number
+  year: number
+  suggestion: string
+  projectList: string[]
+  sourceRefs: string[]
+  status: 'DRAFT' | 'CONFIRMED'
+  confirmerId: number | null
+  confirmedAt: string | null
+}
+
+/** 年度检查结果（缺口显式） */
+export interface AnnualCheck {
+  year: number
+  confirmedCount: number
+  gap: number
+  passed: boolean
+  message: string
+}
+
+export interface AnnualReport {
+  id: number
+  year: number
+  adviceCount: number
+  qualified: boolean
+  gapMessage: string | null
+  sourceRefs: string[]
+  archivedAt: string
+}
+
+export async function queryAdjustments(year: number): Promise<Adjustment[]> {
+  const resp = await http.get<ApiResponse<Adjustment[]>>('/adjustments', { params: { year } })
+  return unwrap(resp)
+}
+
+export async function queryAnnualCheck(year: number): Promise<AnnualCheck> {
+  const resp = await http.get<ApiResponse<AnnualCheck>>('/adjustments/annual-check', { params: { year } })
+  return unwrap(resp)
+}
+
+export async function confirmAdjustment(id: number, confirmerId: number): Promise<Adjustment> {
+  const resp = await http.post<ApiResponse<Adjustment>>(`/adjustments/${id}/confirm`, { confirmerId })
+  return unwrap(resp)
+}
+
+export async function generateAnnualReport(year: number): Promise<AnnualReport> {
+  const resp = await http.post<ApiResponse<AnnualReport>>('/reports/annual/generate', { year })
+  return unwrap(resp)
+}

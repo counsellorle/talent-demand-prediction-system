@@ -19,9 +19,13 @@ public class ClasspathPromptRepository implements PromptRepository {
 
     private static final Pattern VAR = Pattern.compile("\\$\\{([^}]+)}");
 
+    /** 默认模板版本（version=null 即取当前版本，与模板文件 *.v1.txt 命名一致）。 */
+    private static final String DEFAULT_VERSION = "1";
+
     @Override
     public String get(String name, String version) {
-        String path = "prompts/" + name + (version == null ? "" : ".v" + version) + ".txt";
+        String effective = (version == null || version.trim().isEmpty()) ? DEFAULT_VERSION : version;
+        String path = "prompts/" + name + ".v" + effective + ".txt";
         ClassPathResource res = new ClassPathResource(path);
         if (!res.exists()) {
             throw new PromptNotFoundException("Prompt 模板不存在: " + path);

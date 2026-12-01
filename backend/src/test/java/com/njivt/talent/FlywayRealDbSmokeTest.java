@@ -38,10 +38,21 @@ class FlywayRealDbSmokeTest {
             assertTrue(tables.contains("skill_tag"), "V3 skill_tag 应已迁移");
             assertTrue(tables.contains("course"), "V4 course 应已迁移");
             assertTrue(tables.contains("async_task"), "V5 async_task 应已迁移");
+            assertTrue(tables.contains("prediction_model"), "V6 prediction_model 应已迁移");
+            assertTrue(tables.contains("prediction_result"), "V6 prediction_result 应已迁移");
+            assertTrue(tables.contains("model_evaluation"), "V6 model_evaluation 应已迁移");
 
-            // INV-01 溯源三字段就位
+            // INV-01 溯源三字段就位（skill_tag 与 prediction_result 均须具备）
             try (ResultSet rs = conn.getMetaData().getColumns(null, null, "skill_tag", "source_channel")) {
                 assertTrue(rs.next(), "skill_tag 应有 source_channel 列（INV-01）");
+            }
+            try (ResultSet rs = conn.getMetaData().getColumns(null, null, "prediction_result", "source_channel")) {
+                assertTrue(rs.next(), "prediction_result 应有 source_channel 列（INV-01/11）");
+            }
+            // INV-03：至少 1 条 enabled 预测模型
+            try (java.sql.Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM prediction_model WHERE enabled=1")) {
+                assertTrue(rs.next() && rs.getInt(1) >= 1, "至少 1 个 enabled 预测模型（INV-03）");
             }
         }
     }

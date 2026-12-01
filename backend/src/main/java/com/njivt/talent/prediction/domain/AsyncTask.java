@@ -1,0 +1,45 @@
+package com.njivt.talent.prediction.domain;
+
+import java.util.Date;
+
+/**
+ * 异步任务（T-034/T-036）：进度反馈、失败上下文保留、重试计数。
+ * 幂等键 = taskType + bizKey（如 PREDICT + 维度组合#模型版本）。
+ */
+public class AsyncTask {
+    private final Long id;
+    private final String taskType;
+    private final String bizKey;
+    private TaskStatus status;
+    private int progress;
+    private String errorContext;
+    private int retryCount;
+    private final Date createdAt;
+    private Date updatedAt;
+
+    public AsyncTask(Long id, String taskType, String bizKey) {
+        this.id = id;
+        this.taskType = taskType;
+        this.bizKey = bizKey;
+        this.status = TaskStatus.PENDING;
+        this.progress = 0;
+        this.retryCount = 0;
+        this.createdAt = new Date();
+        this.updatedAt = new Date();
+    }
+
+    public Long getId() { return id; }
+    public String getTaskType() { return taskType; }
+    public String getBizKey() { return bizKey; }
+    public TaskStatus getStatus() { return status; }
+    public int getProgress() { return progress; }
+    public String getErrorContext() { return errorContext; }
+    public int getRetryCount() { return retryCount; }
+    public Date getCreatedAt() { return createdAt; }
+    public Date getUpdatedAt() { return updatedAt; }
+
+    public void setStatus(TaskStatus status) { this.status = status; this.updatedAt = new Date(); }
+    public void setProgress(int progress) { this.progress = Math.max(0, Math.min(100, progress)); this.updatedAt = new Date(); }
+    public void setErrorContext(String errorContext) { this.errorContext = errorContext; this.updatedAt = new Date(); }
+    public void setRetryCount(int retryCount) { this.retryCount = retryCount; this.updatedAt = new Date(); }
+}

@@ -198,6 +198,14 @@
 
 ### M3 预测与看板
 
+> **执行状态（2026-12-01）：已完成（T-028~T-036 全部实现）。**
+> - 后端新增 `com.njivt.talent.prediction` 域：确定性统计（Java，ADR-03）、预测编排（模块内 Bean 调用 ai 门面，ADR-02）、结果入库、预警拦截、评估记录、异步任务进度、抽取事件消费者。
+> - API：`POST /predictions/run`、`GET /predictions`、`GET /predictions/warnings`、`POST /predictions/evaluate`、`GET /tasks/{id}`、`GET /analytics/prediction`。
+> - 数据库：V6（`prediction_model`/`prediction_result`/`model_evaluation`）在真实 MySQL 8 迁移成功，含 INV-01 溯源三字段与 INV-03 默认模型。
+> - 前端：预测看板接入 ECharts 趋势折线图/排行柱状图/预警表，含三态与任务进度轮询。
+> - 修复集成缺陷：Prompt 模板 `version=null` 原解析为 `*.txt`（实际为 `*.v1.txt`），致运行期"模板不存在"；`ClasspathPromptRepository` 现默认取 v1（已加回归测试）。
+> - 验证：全量后端测试 97 用例通过（含真实库，0 失败）；前端 `npm run build` 通过；端到端 HTTP 冒烟：空态/预警拦截/触发预测/结果入库/看板/评估/任务进度链路全部通过（大模型网关用临时 Mock 替代，未入库）。
+
 #### T-028 抽取事件消费者 [REQ-05/20] [AC-28/29] [ADR-07]
 - **范围**：新岗位入库事件触发抽取；幂等键（岗位ID+Prompt版本）；失败进重试与死信。
 - **验证**：测试 `AC-28_抽取任务提交后有进度反馈`、`AC-29_抽取失败显式暴露且可重试`。

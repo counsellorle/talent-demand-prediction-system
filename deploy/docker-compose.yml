@@ -1,140 +1,136 @@
-# M6 / T-060 / C-06/07/08：全组件编排（模块化单体 + MySQL/Redis/Nacos/RocketMQ/XXL-Job/Nginx）
-# 网络分区（C-08）：
-#   - business-net：业务访问区（Nginx → 前端/后端 API），仅对外暴露 80/443；
-#   - mgmt-net：管理服务区（Nacos/RocketMQ Console/XXL-Job Admin），仅内网可达，不对外暴露。
-# 最小化端口：后端只经 Nginx 代理对外；管理组件端口绑定 127.0.0.1。
+# 整站编排（参照虚拟机 /opt/b2c_mall/docker-compose.yml 的编排风格）
+# 对齐点：单网络 talent-net、端口直接对外、每服务 healthcheck、TZ=Asia/Shanghai、
+#         PREFER_HOST_MODE=hostname、业务服务用环境变量注入 NACOS_ADDR/REDIS_HOST/REDIS_PORT。
+# 与 b2cmall 的差异（保留本项目必需项，不可照搬）：
+#   - MySQL 保持 8.0（本项目 Flyway 迁移脚本依赖 8.0，b2cmall 的 5.7 不适用）；
+#   - Redis 保留 requirepass（本项目 AuthService 刷新令牌存储依赖，b2cmall 无密码）；
+#   - Nacos 保留鉴权开关（M6 安全加固）；镜像沿用虚拟机已有的 v2.2.3。
+# 数据卷：沿用虚拟机上已有的 bind mount /opt/talent/mysql、/opt/talent/redis，停旧容器不丢数据。
 version: "3.8"
 
 services:
-  # ---------- 业务访问区 ----------
-  nginx:
-    image: nginx:1.25-alpine
-    container_name: talent-nginx
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ../frontend/dist:/usr/share/nginx/html:ro
-      - ./nginx/certs:/etc/nginx/certs:ro
-    depends_on:
-      - backend
-    networks:
-      - business-net
-    restart: unless-stopped
-
-  backend:
-    build:
-      context: ../backend
-      dockerfile: Dockerfile
-    container_name: talent-backend
-    expose:
-      - "8080"
-    environment:
-      DB_URL: ${DB_URL}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      JWT_SECRET: ${JWT_SECRET}
-      API_AUTH_ENABLED: ${API_AUTH_ENABLED:-true}
-      API_AUTH_KEY: ${API_AUTH_KEY}
-      AUTH_ACCOUNTS: ${AUTH_ACCOUNTS}
-      AUTH_REFRESH_STORE: redis
-      AUTH_JWT_FILTER_ENABLED: ${AUTH_JWT_FILTER_ENABLED:-true}
-      AI_LLM_GATEWAY_URL: ${AI_LLM_GATEWAY_URL}
-      AI_LLM_API_KEY: ${AI_LLM_API_KEY}
-      VECTOR_STORE: jdbc
-    depends_on:
-      - mysql
-      - redis
-      - nacos
-    networks:
-      - business-net
-      - mgmt-net
-    restart: unless-stopped
-
-  # ---------- 管理组件区（内网，不对外暴露） ----------
+  # ---------------- MySQL ----------------
   mysql:
     image: mysql:8.0
     container_name: talent-mysql
-    # 不映射宿主端口：仅后端容器经内网访问（最小化端口 C-08）
+    restart: unless-stopped
     environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${DB_NAME:-talent_db}
       MYSQL_USER: ${DB_USER}
       MYSQL_PASSWORD: ${DB_PASSWORD}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      TZ: Asia/Shanghai
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3306:3306"
     volumes:
-      - mysql-data:/var/lib/mysql
+      - /opt/talent/mysql:/var/lib/mysql
     networks:
-      - business-net
-      - mgmt-net
-    restart: unless-stopped
+      - talent-net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
+  # ---------------- Redis ----------------
   redis:
     image: redis:7-alpine
     container_name: talent-redis
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
-    volumes:
-      - redis-data:/data
-    networks:
-      - business-net
-      - mgmt-net
     restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    ports:
+      - "6379:6379"
+    volumes:
+      - /opt/talent/redis:/data
+    networks:
+      - talent-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
+  # ---------------- Nacos ----------------
   nacos:
-    image: nacos/nacos-server:v2.3.0
+    image: nacos/nacos-server:v2.2.3
     container_name: talent-nacos
+    restart: unless-stopped
     environment:
       MODE: standalone
-      NACOS_AUTH_ENABLE: "true"
+      PREFER_HOST_MODE: hostname
+      TZ: Asia/Shanghai
+      NACOS_AUTH_ENABLE: ${NACOS_AUTH_ENABLE:-true}
+      NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN}
+      NACOS_AUTH_IDENTITY_KEY: serverIdentity
+      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE}
     ports:
-      # 管理服务区：仅本机可达，不对外暴露
-      - "127.0.0.1:8848:8848"
+      - "8848:8848"
+      - "9848:9848"
+      - "9849:9849"
     networks:
-      - mgmt-net
-    restart: unless-stopped
+      - talent-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8848/nacos/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
 
-  rocketmq-namesrv:
-    image: apache/rocketmq:5.1.0
-    container_name: talent-rocketmq-namesrv
-    command: sh mqnamesrv
-    ports:
-      - "127.0.0.1:9876:9876"
-    networks:
-      - mgmt-net
+  # ---------------- 后端（模块化单体） ----------------
+  backend:
+    image: talent-backend:1.0
+    container_name: talent-backend
     restart: unless-stopped
-
-  rocketmq-broker:
-    image: apache/rocketmq:5.1.0
-    container_name: talent-rocketmq-broker
-    command: sh mqbroker -n rocketmq-namesrv:9876
-    depends_on:
-      - rocketmq-namesrv
-    networks:
-      - mgmt-net
-    restart: unless-stopped
-
-  xxl-job-admin:
-    image: xuxueli/xxl-job-admin:2.4.0
-    container_name: talent-xxl-job
     environment:
-      PARAMS: "--spring.datasource.url=jdbc:mysql://mysql:3306/xxl_job?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai --spring.datasource.username=${DB_USER} --spring.datasource.password=${DB_PASSWORD}"
+      # 数据库（服务名访问，对齐 b2cmall 的 NACOS_ADDR/REDIS_HOST 注入方式）
+      DB_URL: jdbc:mysql://mysql:3306/${DB_NAME:-talent_db}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # 注册中心
+      NACOS_ADDR: nacos:8848
+      # 认证（M6 安全加固，生产开启）
+      JWT_SECRET: ${JWT_SECRET}
+      AUTH_ACCOUNTS: ${AUTH_ACCOUNTS}
+      AUTH_REFRESH_STORE: redis
+      AUTH_JWT_FILTER_ENABLED: ${AUTH_JWT_FILTER_ENABLED:-true}
+      API_AUTH_ENABLED: ${API_AUTH_ENABLED:-true}
+      API_AUTH_KEY: ${API_AUTH_KEY}
+      # AI / 向量
+      AI_LLM_GATEWAY_URL: ${AI_LLM_GATEWAY_URL}
+      AI_LLM_API_KEY: ${AI_LLM_API_KEY}
+      VECTOR_STORE: jdbc
+      TZ: Asia/Shanghai
     ports:
-      - "127.0.0.1:8080:8080"
+      - "8080:8080"
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
     networks:
-      - mgmt-net
+      - talent-net
+
+  # ---------------- Nginx ----------------
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: talent-nginx
     restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - /opt/talent/frontend/dist:/usr/share/nginx/html:ro
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+    networks:
+      - talent-net
 
 networks:
-  business-net:
+  talent-net:
     driver: bridge
-  mgmt-net:
-    driver: bridge
-    internal: false   # 需允许 127.0.0.1 管理端口绑定；对外由端口绑定 127.0.0.1 约束
-
-volumes:
-  mysql-data:   # 含向量表 skill_embedding（ADR-05），纳入备份范围（C-09）
-  redis-data:   # 刷新令牌持久化，纳入备份范围

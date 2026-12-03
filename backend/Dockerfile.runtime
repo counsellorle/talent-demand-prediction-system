@@ -1,0 +1,6 @@
+# 运行时镜像：本地已 mvn package 生成 jar，此处仅 COPY，避免在部署机重复编译/拉 Maven 依赖。
+FROM openjdk:8-jre-slim
+WORKDIR /app
+COPY target/talent-backend-0.0.1-SNAPSHOT.jar app.jar
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

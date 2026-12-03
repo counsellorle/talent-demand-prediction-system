@@ -344,6 +344,14 @@
 > - 验证：全量后端测试 **204 用例通过**（含真实 MySQL V9，0 失败 0 错误 0 跳过）；前端 `npm run build` 通过；端到端 HTTP 冒烟：审计员查/导出全量日志且口令脱敏（AC-25）、教师与审计员越权 E403 + 职责边界提示（AC-31）、系统管理员读角色列表、登录成功/失败写审计、探针 UP/READY 全部通过；shell 脚本 `bash -n` 语法通过。
 > - 说明：本环境无 Docker（`docker: command not found`），docker-compose.yml 未做运行时 `config` 校验，须在部署机验证；登录/刷新/双人复核的业务规则由 199+ 个自动化用例覆盖（明文凭据 curl 冒烟受本机安全策略拦截，但审计日志已证实登录链路真实贯通）。RBAC 角色权威来源已由 JwtAuthFilter 从 Bearer 令牌解析注入（AC-31，不可从请求参数伪造）；联调期可关闭过滤器并用 role 参数回退，生产须设 `app.auth.jwt-filter-enabled=true`。
 
+> **【虚拟机整站部署：已完成，2026-12-03（部署机实测）】**
+> - 部署机：CentOS 7 虚拟机 `192.168.40.136`，Docker 26.1.4 + Compose v2.27.1；参照该机 `/opt/b2c_mall/docker-compose.yml` 的编排风格重写 `deploy/docker-compose.yml`（单网络 `talent-net`、端口直接对外映射、每服务 healthcheck、`TZ=Asia/Shanghai`、`PREFER_HOST_MODE=hostname`、业务服务环境变量注入 `REDIS_HOST`/`NACOS_ADDR`），与 b2cmall 保留三点差异：MySQL 8.0（Flyway 脚本依赖，不用 5.7）、Redis requirepass、Nacos 鉴权（M6 安全加固，不可照搬无密码/无鉴权）。
+> - 数据卷用虚拟机已有 bind mount `/opt/talent/mysql`、`/opt/talent/redis`，停旧容器后 compose 以相同路径接管，数据不丢；V1~V9（含 V8.1）共 11 条 Flyway 迁移在真实库全部成功。
+> - 镜像：虚拟机无法访问 Docker Hub（拉取 `openjdk:8-jre-slim` 超时），改用复用该机已有 b2c 业务镜像内的 JDK 8（`/opt/java/openjdk`）作基础，本地 `mvn package` 生成 jar 后传部署机 `docker build -t talent-backend:1.0`（离线构建成功）。
+> - 部署产物：`/opt/talent/app/`（docker-compose.yml、.env、Dockerfile、jar、nginx.conf）、`/opt/talent/frontend/dist/`（前端构建产物）。`.env` 含真实凭据，不入库。
+> - 实测修复两处部署期问题：① nginx 配置挂载到 `/etc/nginx/conf.d/default.conf` 时不能包 `http{}`（upstream 与 server 平级）、rewrite `if` 块内禁用 `add_header`（改同域直连、无 CORS 预检）；② nginx `/health`、`/ready` 代理需显式 `proxy_set_header Host`，否则 Tomcat 400。
+> - 端到端 HTTP 冒烟（经 Nginx:80 全链路）：健康探针 `/health`=UP、`/ready`=READY、前端首页=200；审计员登录→Bearer 令牌查审计日志 200 且口令脱敏 `password=***`（AC-25）；审计员越权查角色返回 E403 + 职责边界提示（AC-30/31）；无令牌访问返回 E401（AC-23）；刷新令牌端点 200 且 Redis 存有 `talent:refresh:*`（AUTH_REFRESH_STORE=redis 生效）；系统管理员读 6 角色列表 200。生产已开 `AUTH_JWT_FILTER_ENABLED=true`，请求参数 `role` 不可伪造身份。
+
 #### T-053 JWT 签发与校验 [REQ-17] [AC-23] [ADR-04]
 - **范围**：访问令牌 2h；校验签名与有效期；令牌不入 localStorage、不进 URL。
 - **验证**：测试 `AC-23_关键操作经复核且管理员不参与审批`（配合 T-056）。

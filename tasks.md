@@ -290,6 +290,13 @@
 
 ### M5 报告与集成
 
+> **【M5 执行状态：已完成，2026-12-03】**
+> - 后端新增 `com.njivt.talent.report` 域：报告生成编排（三格式导出 + 来源链路 INV-11 + 失败显式不出损坏文件）、Word(POI XWPF)/Excel(POI SXSSF 流式)/PDF(PDFBox 内嵌中文字体) 三导出器、任务进度经共享 AsyncTaskService（REPORT 类型）、事件发布薄适配层（ADR-07）、API Key 鉴权过滤器（可配置开关 + plan 7.2 端点白名单，AC-26/27）。
+> - 数据库 V8.1 `report` 表（语义版本：V8 已被 M4 课程基线占用，不占 M6 的 V9），含 formats/source_ref/status/fail_message；db-design 版本号已同步。
+> - 前端：报告中心页面（生成/进度轮询/三格式下载/三态显式）；client.ts 补强错误码可读文案映射、离线显式提示、401 单次刷新、4xx 不重试/5xx≤3。
+> - 验证：全量后端测试 **154 用例通过**（含真实 MySQL V8.1，0 失败 0 错误）；前端 `npm run build` 通过；端到端 HTTP 冒烟：生成报告→任务 DONE/100→三格式下载文件头校验（docx/xlsx=PK、pdf=%PDF）、PDF 中文回读、不存在/非法格式显式 E404/E400、空来源不伪造、鉴权开关 AC-26/27 全通过。
+> - 说明：PDF 字体由 `app.report.font-path` 配置（默认探测 simhei/msyh/simsun），缺失时运行时显式失败不出乱码；RocketMQ/Redis 真实适配仍为薄领域层（本机无 MQ 容器），任务进度复用内存 AsyncTaskService（与 M3/M4 一致）；导出为同步生成，异步任务 ID 用于进度可见性。
+
 #### T-045 报告生成任务 [REQ-16] [AC-22] [ADR-07]
 - **范围**：POST /reports 异步生成；任务事件入 RocketMQ；进度写 Redis。
 - **验证**：测试 `AC-22_报告可按格式导出且来源可追溯`。

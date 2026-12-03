@@ -2,11 +2,12 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios'
 import type { ApiResponse } from '@/types/api'
 
 /**
- * 类型化 Axios 客户端（ADR-06）。
- * - 访问令牌仅存内存，不落 localStorage（ADR-04）
- * - 401 自动调用刷新端点并重试原请求（ADR-04）
- * - 4xx 不重试、5xx 自动重试最多 3 次、fetch 失败显式抛错（plan.md 11章）
- * - 三态：加载态由调用方管理，空态不得用空数组冒充数据，错误态显式抛出
+ * 类型化 Axios 客户端（ADR-06 / T-050 / T-051）。
+ * - Base URL 走环境变量 VITE_API_BASE_URL，禁止硬编码（ADR-06）；
+ * - 访问令牌仅存内存，不落 localStorage（ADR-04）；
+ * - 401 自动刷新并重试原请求（单次）；
+ * - 4xx 不重试、5xx 自动重试最多 3 次、network 失败显式离线提示（plan.md 11章）；
+ * - 错误码映射可读文案，解包失败显式抛错，不返回臆造结果（失败显式）。
  */
 
 interface RetryConfig extends InternalAxiosRequestConfig {
@@ -25,15 +26,18 @@ export function getAccessToken(): string | null {
   return accessToken
 }
 
+/** T-052：外部 API Key（从环境变量注入，非令牌；与 Bearer token 并存）。 */
+let apiKey: string | null = import.meta.env.VITE_API_KEY ?? null
+export function setApiKey(key: string | null): void { apiKey = key }
+
 const http = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api/v1',
   timeout: 15000
 })
 
 http.interceptors.request.use((config) => {
-  if (accessToken) {
-    config.headers.Authorization = `Bearer ${accessToken}`
-  }
+  if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`
+  if (apiKey) config.headers['X-API-Key'] = apiKey
   return config
 })
 
@@ -50,14 +54,45 @@ async function refreshAccessToken(): Promise<string> {
   return data.data.accessToken
 }
 
+/** 错误码 → 可读文案（T-051）：客户端只见规范错误，不暴露堆栈（ADR-09）。 */
+const ERROR_MESSAGES: Record<string, string> = {
+  'E400': '请求参数有误，请检查后重试',
+  'E401': '登录状态已失效，请重新登录',
+  'E403': '无权访问该资源',
+  'E404': '请求的数据不存在',
+  'E410': '数据来源信息缺失，无法完成操作',
+  'E411': '存在未处理的质量问题，禁止用于分析',
+  'E412': '数据源非合法公开来源，已被拒绝',
+  'E500': '服务暂时不可用，请稍后重试',
+  'E501': '智能分析服务超时，请稍后重试',
+  'E502': '智能分析结果异常，请稍后重试',
+  'E900': '系统配置异常，请联系管理员'
+}
+
+export function errorText(code: string, fallback?: string): string {
+  return ERROR_MESSAGES[code] ?? fallback ?? '操作失败，请稍后重试'
+}
+
+/** 网络失败（无响应）显式离线提示，不静默重试（T-051）。 */
+function isNetworkError(error: AxiosError): boolean {
+  return error.response === undefined && !axios.isCancel(error)
+}
+
 http.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<ApiResponse<unknown>>) => {
     const config = error.config as RetryConfig | undefined
     if (!config) throw error
 
+    // 网络/离线失败：显式提示，不重试（避免离线时无意义重试）
+    if (isNetworkError(error)) {
+      error.message = '网络连接不可用，请检查网络后重试'
+      throw error
+    }
+
     const status = error.response?.status
 
+    // 401：单次刷新重试（并发共享同一刷新 Promise）
     if (status === 401 && !config._retry) {
       config._retry = true
       try {
@@ -67,25 +102,29 @@ http.interceptors.response.use(
         return http.request(config)
       } catch {
         setAccessToken(null)
+        error.message = errorText('E401')
         throw error
       }
     }
 
+    // 5xx：最多重试 3 次；4xx：显式不重试
     const count = config._retryCount ?? 0
     if (status !== undefined && status >= 500 && status < 600 && count < 3) {
       config._retryCount = count + 1
       return http.request(config)
     }
 
+    const code = error.response?.data?.code
+    if (code) error.message = errorText(code, error.response?.data?.message)
     throw error
   }
 )
 
-/** 解包统一响应；业务码非 0 时显式抛错，不返回臆造结果（失败显式） */
+/** 解包统一响应；业务码非 0 时显式抛错，不返回臆造结果（失败显式）。 */
 export function unwrap<T>(response: { data: ApiResponse<T> }): T {
   const body = response.data
   if (body.code !== '0' || body.data === null) {
-    throw new Error(`[${body.code}] ${body.message}`)
+    throw new Error(`[${body.code}] ${errorText(body.code, body.message)}`)
   }
   return body.data
 }

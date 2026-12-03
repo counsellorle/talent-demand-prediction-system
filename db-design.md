@@ -124,7 +124,7 @@ biz_config 1──n config_change_log（口径调整留痕）
 | 16 | project_case | 项目案例 | D | 否 | V4 |
 | 17 | course_update | 课程更新建议 | D | 否 | V7 |
 | 18 | adjustment | 专业调整建议 | D | 否 | V7 |
-| 19 | report | 分析报告 | E | 否 | V8 |
+| 19 | report | 分析报告 | E | 否 | V8.1 |
 | 20 | sys_user | 用户 | F | 否 | V9 |
 | 21 | sys_role | 角色 | F | 否 | V9 |
 | 22 | sys_permission | 权限 | F | 否 | V9 |
@@ -445,7 +445,7 @@ biz_config 1──n config_change_log（口径调整留痕）
 
 ### 5.5 报告域（E）
 
-#### 5.5.1 report 分析报告 【迁移 V8】
+#### 5.5.1 report 分析报告 【迁移 V8.1】
 
 用途：报告生成与多格式导出记录。【REQ-16】【INV-12】【AC-22】
 
@@ -669,7 +669,8 @@ biz_config 1──n config_change_log（口径调整留痕）
 | V5 | V5__task_config_tables.sql | async_task、biz_config、config_change_log | M1/M2 基础设施 |
 | V6 | V6__prediction_tables.sql | prediction_model、prediction_result、model_evaluation | M3 / T-029~T-033 |
 | V7 | V7__adjustment_tables.sql | course_update、adjustment | M4 / T-039~T-042 |
-| V8 | V8__report_table.sql | report | M5 / T-045~T-049 |
+| V8 | V8__curriculum_baseline.sql | 课程体系/技能点/项目案例基线数据 | M4 / T-037~T-044（幂等基线） |
+| V8.1 | V8.1__report_table.sql | report | M5 / T-045~T-049（语义版本：V8 已被课程基线占用，report 顺延 V8.1，不占 M6 的 V9） |
 | V9 | V9__security_tables.sql | sys_user、sys_role、sys_permission、sys_user_role、sys_role_permission、sensitive_operation、operation_review、operation_log、login_audit | M6 / T-053~T-058 |
 
 **迁移纪律**：

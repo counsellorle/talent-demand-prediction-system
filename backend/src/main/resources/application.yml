@@ -59,6 +59,16 @@ app:
     embed-model: ${AI_EMBED_MODEL:default}
   vector:
     store: ${VECTOR_STORE:memory}
+  report:
+    # PDF 中文字体路径（TTF/TTC）；留空则探测常见系统字体，缺失时导出显式失败
+    font-path: ${REPORT_FONT_PATH:}
+    # 报告文件输出目录（项目内，不落 C 盘）
+    output-dir: ${REPORT_OUTPUT_DIR:.cache/reports}
+  api-auth:
+    # 外部 RESTful API 鉴权开关（T-052）：默认关闭便于联调，生产显式开启
+    enabled: ${API_AUTH_ENABLED:false}
+    # 合法 API Key（环境变量注入，禁止入库）
+    key: ${API_AUTH_KEY:}
   trace:
     header-name: X-Trace-Id
 

@@ -26,6 +26,9 @@
         <jjwt.version>0.11.5</jjwt.version>
         <springdoc.version>1.7.0</springdoc.version>
         <mysql.version>8.0.33</mysql.version>
+        <!-- D-07 报告导出：POI(Word/Excel) + PDFBox(PDF)，规避 iText AGPL/商业双许可风险 -->
+        <poi.version>5.2.3</poi.version>
+        <pdfbox.version>2.0.30</pdfbox.version>
     </properties>
 
     <dependencies>
@@ -87,6 +90,17 @@
             <artifactId>jjwt-jackson</artifactId>
             <version>${jjwt.version}</version>
             <scope>runtime</scope>
+        </dependency>
+        <!-- D-07 报告多格式导出：POI（Word/Excel）+ PDFBox（PDF），全链路 Java 后端闭环 -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

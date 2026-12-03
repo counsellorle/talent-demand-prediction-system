@@ -18,6 +18,36 @@ public class AuthService {
     public interface UserDirectory {
         boolean verify(String username, String password);
         Role roleOf(String username);
+
+        /**
+         * 账号清单（只读、脱敏）：供系统管理员查看账号与角色。
+         * 默认空清单，测试替身无需实现；不在清单中暴露任何口令或摘要。
+         */
+        default java.util.List<AccountView> listAccounts() {
+            return Collections.emptyList();
+        }
+    }
+
+    /** 账号视图：仅用户名、角色与状态，不含口令/摘要（AC-25 脱敏原则）。 */
+    public static class AccountView {
+        private final String username;
+        private final Role role;
+        private final String status;
+
+        public AccountView(String username, Role role, String status) {
+            this.username = username;
+            this.role = role;
+            this.status = status;
+        }
+
+        public String getUsername() { return username; }
+        public Role getRole() { return role; }
+        public String getStatus() { return status; }
+    }
+
+    /** 账号清单（脱敏） */
+    public java.util.List<AccountView> listAccounts() {
+        return directory.listAccounts();
     }
 
     private final JwtTokenService jwt;

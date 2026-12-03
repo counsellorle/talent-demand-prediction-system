@@ -81,4 +81,30 @@ class HttpLlmGatewayTest {
         assertThrows(LlmGateway.AiGatewayException.class, () -> gw.generate("prompt"));
         server.verify();
     }
+
+    @Test
+    void generate_默认使用Bearer鉴权头() {
+        HttpLlmGateway gw = new HttpLlmGateway(props, mapper, rest, new RetryPolicy(1));
+        server.expect(requestTo("http://test/v1/chat/completions"))
+                .andExpect(header("Authorization", "Bearer test-key"))
+                .andRespond(withSuccess("{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}",
+                        MediaType.APPLICATION_JSON));
+        assertEquals("ok", gw.generate("prompt"));
+        server.verify();
+    }
+
+    @Test
+    void generate_小米MiMo使用api_key头且无前缀() {
+        AppProperties.AiService ai = props.getAiService();
+        ai.setAuthHeader("api-key");
+        ai.setAuthPrefix("");
+        HttpLlmGateway gw = new HttpLlmGateway(props, mapper, rest, new RetryPolicy(1));
+        server.expect(requestTo("http://test/v1/chat/completions"))
+                .andExpect(header("api-key", "test-key"))
+                .andExpect(headerDoesNotExist("Authorization"))
+                .andRespond(withSuccess("{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}",
+                        MediaType.APPLICATION_JSON));
+        assertEquals("ok", gw.generate("prompt"));
+        server.verify();
+    }
 }

@@ -57,8 +57,15 @@ app:
     max-retries: ${AI_LLM_MAX_RETRIES:2}
     chat-model: ${AI_CHAT_MODEL:default}
     embed-model: ${AI_EMBED_MODEL:default}
+    # 鉴权头配置化：OpenAI 兼容网关用 Authorization + "Bearer "；
+    # 小米 MiMo 用 api-key 头且无前缀（AI_AUTH_HEADER=api-key、AI_AUTH_PREFIX= 留空）
+    auth-header: ${AI_AUTH_HEADER:Authorization}
+    auth-prefix: ${AI_AUTH_PREFIX:Bearer }
   vector:
     store: ${VECTOR_STORE:memory}
+  prediction:
+    # 预警阈值（环比变化率，0.08=8%）：OPEN-07 可配置口径；留空则不预警（显式提示未配置）
+    warning-threshold: ${WARNING_THRESHOLD:0.08}
   report:
     # PDF 中文字体路径（TTF/TTC）；留空则探测常见系统字体，缺失时导出显式失败
     font-path: ${REPORT_FONT_PATH:}

@@ -90,6 +90,26 @@ class PredictionApiTest {
     }
 
     @Test
+    void AC_15_配置阈值后预警来自真实预测趋势() throws Exception {
+        warningService.setThreshold(0.10);
+        RunPredictionRequest req = new RunPredictionRequest();
+        req.setDimension("SKILL");
+        req.setSamples(Arrays.asList(
+                new RunPredictionRequest.Sample("2026-01", "Java", 100, "公开招聘平台"),
+                new RunPredictionRequest.Sample("2026-02", "Java", 130, "公开招聘平台")));
+        mvc.perform(post("/api/v1/predictions/run")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(req)))
+                .andExpect(jsonPath("$.code").value("0"));
+
+        mvc.perform(get("/api/v1/predictions/warnings").param("dimension", "SKILL"))
+                .andExpect(jsonPath("$.code").value("0"))
+                .andExpect(jsonPath("$.data.warnings").isNotEmpty())
+                .andExpect(jsonPath("$.data.warnings[0].item").value("2026-02"))
+                .andExpect(jsonPath("$.data.warnings[0].level").value("上升预警"));
+    }
+
+    @Test
     void AC_14_查询预测结果端点可用() throws Exception {
         mvc.perform(get("/api/v1/predictions"))
                 .andExpect(status().isOk())

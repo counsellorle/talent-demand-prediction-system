@@ -81,6 +81,15 @@ class AiServiceTest {
     }
 
     @Test
+    void ac12_predict_rendersStatisticsAndModelVersionIntoPrompt() {
+        gateway.generateResponse = "{\"conclusion\":\"需求上升\",\"highlights\":[],\"sources\":[\"公开招聘平台\"]}";
+        service.predict("Java", "技能维度", "{\"total\":534}", "DEFAULT_TREND_MODEL/v1");
+        assertTrue(gateway.lastPrompt.contains("534"), "预测数值须进入模板，模型不得空口解读");
+        assertTrue(gateway.lastPrompt.contains("DEFAULT_TREND_MODEL/v1"), "模型版本须进入模板");
+        assertTrue(gateway.lastPrompt.contains("技能维度"));
+    }
+
+    @Test
     void ac12_predict_invalidOutput_throws() {
         gateway.generateResponse = "{\"foo\":\"bar\"}";
         assertThrows(Exception.class, () -> service.predict("Java", "技能", "{}"));

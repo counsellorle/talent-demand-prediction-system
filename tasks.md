@@ -465,3 +465,12 @@
 > - 修复：加载流程改为「先关闭骨架屏，再 nextTick 初始化图表」（analysis / dashboard / prediction 三处）；新增 `frontend/src/utils/trend.ts`，按 period 取均值并排序，避免重复批次叠加虚高，不生成任何数值。
 > - 增强：多维分析新增「需求趋势」平滑曲线（面积渐变 + 均值参考线 + 数值标签）与「跨维度对比」多系列曲线（技能/岗位/区域，原始值/相对指数可切换，当前维度实线高亮）；排行柱按等级着色并补数据标签；工作台新增技能需求趋势曲线；预测看板趋势补面积与均值线。
 > - 验证：`npm run build` 通过；无头 Chromium 以 sysadmin 登录实测，三页 canvas 数分别为 3/1/2、控制台 0 错误；接口侧核对 SKILL/POSITION/REGION 均返回 trend（TIME 无预测结果为正常空态，不再误报故障）。产物已同步 `/opt/talent/frontend/dist`。
+
+> **【可用性修复与大模型切换 MiMo：已完成，2026-12-03（部署机实测）】**
+> - 大模型切换小米 MiMo：网关鉴权头改为可配置（`app.ai-service.auth-header/auth-prefix`），MiMo 用 `api-key` 头且无前缀，网关地址 `https://api.xiaomimimo.com/v1`、模型 `mimo-v2.6-flash`；修复 `AiService.predict` 模板变量与 `prediction_conclusion.v1.txt` 不匹配（原先 input_data/forecast/demand_rule/model_version 全为空，模型拿不到数值），现数值、口径、模型版本均注入；实测预测结论为 MiMo 生成的自然语言解读（含 9.87%/8.98% 环比、来源链路），不再走降级文案。
+> - 用户管理从空壳改为真实数据：`AuthService.UserDirectory` 新增脱敏 `listAccounts()`，`ConfigurableUserDirectory` 返回用户名/角色/状态（不含口令或摘要）；`GET /api/v1/users` 返回 6 个账号；前端补齐用户表列并按三员分立调整页签（安全管理员仅角色，用户仅系统管理员）。
+> - 预警不可用根因修复：`GET /predictions/warnings` 原先固定传空候选，导致配置阈值后仍永远无预警；现从看板趋势计算环比候选。同时看板对多批次结果按 period/条目取均值合并，避免同周期重复与排行虚高；阈值改为可配置（`app.prediction.warning-threshold`，默认 8%）。实测 2 条预警（9.9%、9.0%）。
+> - 其他修复：`/adjustments`、`/adjustments/annual-check` 的 `year` 改为可选（缺省当前年）且缺失/类型错误统一映射 E400 而非 E500；预测看板“运行预测”按当前选择维度生成（原先始终按 SKILL），排行/预警列名改为通用维度；看板覆盖岗位数改取 POSITION 维度去重值（原先切维度即 0）；趋势图右侧留白避免末月标签截断。
+> - 部署：报告产物目录挂载 `/opt/talent/reports`，容器重建后已生成报告仍可下载；`.env` 注入 MiMo 配置与 `WARNING_THRESHOLD=0.08`；补充 `secadmin`（SECURITY_ADMIN）、`lead01`（PROFESSIONAL_LEAD）、`analyst01`（DATA_ANALYST）三个账号，六角色齐备。
+> - 验证：后端全量 **210 用例通过**（0 失败 0 错误 2 跳过）；无头 Chromium 三角色七模块巡检 0 控制台错误、0 失败请求；端到端实测用户列表 6 账号、3 维度预测（6 个月趋势）、3 采集任务、1 报告、课程更新“提交→审批”闭环（APPROVED）。
+> - 已知限制：预测/采集/报告/课程建议仍为内存仓储，后端重启后需重新生成（数据库表已存在但领域字段（如 collection_task.source_type/legal_basis、prediction_result.conclusion）与表结构未对齐，切换 JDBC 需先补 V10 迁移）；采集执行适配层未接外部数据源，仍只做任务配置。

@@ -59,7 +59,17 @@ public class AuthController {
                                 javax.servlet.http.HttpServletRequest request) {
         Role role = resolveRole(roleName, request);
         rbac.assertPermission(role, Permission.USER_MANAGE);
-        return ApiResponse.ok(new ArrayList<>(), TraceContext.get());
+        // 账号来源为 AUTH_ACCOUNTS（生产可替换为统一认证），只返回用户名/角色/状态，绝不回传口令摘要
+        List<java.util.Map<String, Object>> views = new ArrayList<java.util.Map<String, Object>>();
+        for (AuthService.AccountView a : auth.listAccounts()) {
+            java.util.Map<String, Object> v = new java.util.LinkedHashMap<String, Object>();
+            v.put("username", a.getUsername());
+            v.put("role", a.getRole() == null ? null : a.getRole().name());
+            v.put("roleLabel", a.getRole() == null ? null : a.getRole().getLabel());
+            v.put("status", a.getStatus());
+            views.add(v);
+        }
+        return ApiResponse.ok(views, TraceContext.get());
     }
 
     /** 角色管理：系统管理员或安全管理员可见。 */

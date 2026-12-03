@@ -62,6 +62,15 @@ public class AppProperties {
         @NotBlank(message = "app.ai-service.embed-model 必填，向量模型名")
         private String embedModel = "default";
 
+        /**
+         * 鉴权请求头名：OpenAI 兼容网关多为 Authorization，小米 MiMo 为 api-key。
+         * 配置化即可切换厂商，不在代码里硬编码厂商差异。
+         */
+        private String authHeader = "Authorization";
+
+        /** 鉴权值前缀：Bearer + 空格（默认）；MiMo 的 api-key 头无前缀，配置为空串。 */
+        private String authPrefix = "Bearer ";
+
         public String getLlmGatewayUrl() { return llmGatewayUrl; }
         public void setLlmGatewayUrl(String v) { this.llmGatewayUrl = v; }
         public String getApiKey() { return apiKey; }
@@ -74,6 +83,10 @@ public class AppProperties {
         public void setChatModel(String v) { this.chatModel = v; }
         public String getEmbedModel() { return embedModel; }
         public void setEmbedModel(String v) { this.embedModel = v; }
+        public String getAuthHeader() { return authHeader; }
+        public void setAuthHeader(String v) { this.authHeader = v; }
+        public String getAuthPrefix() { return authPrefix; }
+        public void setAuthPrefix(String v) { this.authPrefix = v; }
     }
 
     public static class Trace {

@@ -26,6 +26,11 @@ class AuthApiTest {
         AuthService.UserDirectory dir = new AuthService.UserDirectory() {
             public boolean verify(String u, String p) { return "admin".equals(u) && "pwd123".equals(p); }
             public Role roleOf(String u) { return Role.SYSTEM_ADMIN; }
+            @Override
+            public java.util.List<AuthService.AccountView> listAccounts() {
+                return java.util.Collections.singletonList(
+                        new AuthService.AccountView("admin", Role.SYSTEM_ADMIN, "ENABLED"));
+            }
         };
         AuthService auth = new AuthService(jwt, store, audit, dir);
         AuthController controller = new AuthController(auth, new RbacPolicy());
@@ -59,5 +64,17 @@ class AuthApiTest {
                 .andExpect(jsonPath("$.code").value("0"));
         mvc.perform(get("/api/v1/roles").param("role", "AUDITOR"))
                 .andExpect(jsonPath("$.code").value("E403"));
+    }
+
+    @Test
+    void 用户列表返回脱敏账号且不含口令() throws Exception {
+        mvc.perform(get("/api/v1/users").param("role", "SYSTEM_ADMIN"))
+                .andExpect(jsonPath("$.code").value("0"))
+                .andExpect(jsonPath("$.data[0].username").value("admin"))
+                .andExpect(jsonPath("$.data[0].role").value("SYSTEM_ADMIN"))
+                .andExpect(jsonPath("$.data[0].roleLabel").value("系统管理员"))
+                .andExpect(jsonPath("$.data[0].status").value("ENABLED"))
+                .andExpect(jsonPath("$.data[0].password").doesNotExist())
+                .andExpect(jsonPath("$.data[0].passwordHash").doesNotExist());
     }
 }

@@ -60,7 +60,7 @@ function renderTrend() {
   if (!trendChart) trendChart = echarts.init(trendEl.value)
   trendChart.setOption({
     tooltip: { trigger: 'axis' },
-    grid: { left: 52, right: 20, top: 24, bottom: 34 },
+    grid: { left: 52, right: 40, top: 24, bottom: 34 },
     xAxis: {
       type: 'category',
       boundaryGap: false,

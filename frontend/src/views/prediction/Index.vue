@@ -62,7 +62,7 @@ function renderCharts() {
     if (!trendInstance) trendInstance = echarts.init(trendChart.value)
     trendInstance.setOption({
       tooltip: { trigger: 'axis', axisPointer: { type: 'cross', label: { backgroundColor: '#606266' } } },
-      grid: { left: 52, right: 24, top: 30, bottom: 36 },
+      grid: { left: 52, right: 44, top: 30, bottom: 36 },
       xAxis: {
         type: 'category',
         boundaryGap: false,
@@ -150,12 +150,21 @@ async function triggerRun() {
   running.value = true
   error.value = null
   task.value = null
+  // 运行预测的维度必须与当前查询维度一致，否则会生成另一维度的结果、页面看起来"没反应"
+  const dimension = query.value.dimension || 'SKILL'
+  const demo: Record<string, { value: string; base: number }> = {
+    SKILL: { value: 'Java开发', base: 100 },
+    POSITION: { value: '后端开发工程师', base: 80 },
+    REGION: { value: '南京', base: 60 },
+    TIME: { value: samplePeriod.value, base: 100 }
+  }
+  const picked = demo[dimension] || demo.SKILL
   const samples: PredictionSample[] = [
-    { period: '2026-01', dimensionValue: 'Java', demand: 100, sourceChannel: '公开招聘数据' },
-    { period: samplePeriod.value, dimensionValue: 'Java', demand: sampleValue.value, sourceChannel: '公开招聘数据' }
+    { period: '2026-01', dimensionValue: picked.value, demand: picked.base, sourceChannel: '公开招聘数据' },
+    { period: samplePeriod.value, dimensionValue: picked.value, demand: sampleValue.value, sourceChannel: '公开招聘数据' }
   ]
   try {
-    const resp = await runPrediction({ dimension: 'SKILL', samples })
+    const resp = await runPrediction({ dimension, samples })
     task.value = resp.task
     startPolling(resp.taskId)
   } catch (e) {
@@ -230,7 +239,7 @@ window.addEventListener('resize', resize)
             <el-empty v-else description="预测结果暂不包含时间序列" :image-size="70" />
           </el-col>
           <el-col :span="12">
-            <div class="section-title">技能热度排行</div>
+            <div class="section-title">维度热度排行</div>
             <div ref="rankingChart" class="chart"></div>
           </el-col>
         </el-row>
@@ -239,7 +248,7 @@ window.addEventListener('resize', resize)
         <el-alert v-if="warnings && warnings.warnings.length === 0" :closable="false"
                   type="warning" :title="warnings.reason || '当前无预警'" show-icon />
         <el-table v-else-if="warnings" :data="warnings.warnings" size="small" border>
-          <el-table-column prop="item" label="技能项" />
+          <el-table-column prop="item" label="维度项" />
           <el-table-column prop="level" label="预警等级" />
           <el-table-column prop="growth" label="环比变化" :formatter="(r: any) => `${(r.growth * 100).toFixed(1)}%`" />
           <el-table-column prop="basis" label="依据（可追溯）" />

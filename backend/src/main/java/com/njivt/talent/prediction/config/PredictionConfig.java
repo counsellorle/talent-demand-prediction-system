@@ -31,7 +31,9 @@ public class PredictionConfig {
             public String interpret(String dimension, String statisticsJson) {
                 // 复用 AiService.predict：prompts/prediction_conclusion 模板，
                 // 数值来自 statisticsJson（确定性统计），大模型只做解读（ADR-03）。
-                return aiService.predict("人才需求预测", dimension, statisticsJson).toString();
+                // 模型标识与 PredictionOrchestrationService 保持一致，供模板 model_version 与 limitations 使用。
+                return aiService.predict("人才需求预测", dimension, statisticsJson,
+                        "DEFAULT_TREND_MODEL/v1").toString();
             }
         };
     }
@@ -58,9 +60,22 @@ public class PredictionConfig {
         return new AsyncTaskService(repository);
     }
 
+    /**
+     * T-032 / OPEN-07：预警阈值可配置（app.prediction.warning-threshold，默认 8%）。
+     * 留空则保持未配置状态，接口显式返回"阈值未配置"，不臆造预警。
+     */
     @Bean
-    public WarningService warningService() {
-        return new WarningService();
+    public WarningService warningService(
+            @org.springframework.beans.factory.annotation.Value("${app.prediction.warning-threshold:}") String threshold) {
+        WarningService service = new WarningService();
+        if (threshold != null && !threshold.trim().isEmpty()) {
+            try {
+                service.setThreshold(Double.parseDouble(threshold.trim()));
+            } catch (NumberFormatException e) {
+                throw new IllegalStateException("app.prediction.warning-threshold 非数值: " + threshold, e);
+            }
+        }
+        return service;
     }
 
     @Bean

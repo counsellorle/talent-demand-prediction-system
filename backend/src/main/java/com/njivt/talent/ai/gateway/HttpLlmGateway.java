@@ -120,7 +120,12 @@ public class HttpLlmGateway implements LlmGateway {
     private HttpHeaders authHeaders() {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.APPLICATION_JSON);
-        h.setBearerAuth(props.getAiService().getApiKey());
+        AppProperties.AiService cfg = props.getAiService();
+        // 鉴权头配置化：默认 Authorization: Bearer <key>；小米 MiMo 为 api-key: <key>（无前缀）
+        String header = cfg.getAuthHeader();
+        if (header == null || header.trim().isEmpty()) header = "Authorization";
+        String prefix = cfg.getAuthPrefix() == null ? "" : cfg.getAuthPrefix();
+        h.set(header.trim(), prefix + cfg.getApiKey());
         String tid = TraceContext.get();
         if (tid != null) h.set("X-Trace-Id", tid);
         return h;

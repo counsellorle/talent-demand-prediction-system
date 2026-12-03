@@ -31,8 +31,16 @@ export async function queryRoles(): Promise<string[]> {
   return unwrap(resp)
 }
 
-/** 用户列表（系统管理员可见；后端当前返回空列表，如实展示不伪造）。 */
-export async function queryUsers(): Promise<unknown[]> {
-  const resp = await http.get<ApiResponse<unknown[]>>('/users')
+/** 系统账号（脱敏）：只含用户名、角色与状态，不含口令或摘要。 */
+export interface UserView {
+  username: string
+  role: string | null
+  roleLabel: string | null
+  status: string
+}
+
+/** 用户列表（系统管理员可见；账号来源 AUTH_ACCOUNTS，生产可替换为统一认证）。 */
+export async function queryUsers(): Promise<UserView[]> {
+  const resp = await http.get<ApiResponse<UserView[]>>('/users')
   return unwrap(resp)
 }

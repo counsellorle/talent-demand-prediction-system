@@ -77,12 +77,22 @@ public class AiService {
     /**
      * T-024 预测结论（AC-12/14）：维度数据 → 结构化预测结论与解读。
      * conclusion/highlights/sources 必需；数据来源链路可追溯（INV-11）。
+     * 模板变量须与 prompts/prediction_conclusion.v1.txt 对齐，否则模型拿不到数值会空口解读。
      */
     public JsonNode predict(String subject, String dimension, String dimensionData) {
+        return predict(subject, dimension, dimensionData, null);
+    }
+
+    /** 预测结论（带模型版本，供模板 model_version 变量与 limitations 判断）。 */
+    public JsonNode predict(String subject, String dimension, String dimensionData, String modelVersion) {
         Map<String, Object> vars = new java.util.HashMap<>();
         vars.put("subject", subject == null ? "" : subject);
         vars.put("dimension", dimension == null ? "" : dimension);
-        vars.put("dimensionData", dimensionData == null ? "" : dimensionData);
+        // 输入数据与统计预测值同源：均为确定性统计算法产出的 JSON（ADR-03 数值不由模型计算）
+        vars.put("input_data", dimensionData == null ? "" : dimensionData);
+        vars.put("forecast", dimensionData == null ? "" : dimensionData);
+        vars.put("demand_rule", "指定时间窗内的公开招聘记录数（确定性统计口径，数值由后端计算）");
+        vars.put("model_version", modelVersion == null ? "" : modelVersion);
         return generateStructured("prediction_conclusion", null, vars,
                 "conclusion", "highlights", "sources");
     }

@@ -29,10 +29,11 @@ public class AdjustmentController {
         this.reportService = reportService;
     }
 
-    /** T-041/AC-20：查询年度调整建议。 */
+    /** T-041/AC-20：查询年度调整建议。year 缺省取当前自然年，避免直接 500。 */
     @GetMapping("/adjustments")
-    public ApiResponse<?> list(@RequestParam int year) {
-        return ApiResponse.ok(adjustmentService.listByYear(year), TraceContext.get());
+    public ApiResponse<?> list(@RequestParam(required = false) Integer year) {
+        int y = year == null ? java.time.Year.now().getValue() : year;
+        return ApiResponse.ok(adjustmentService.listByYear(y), TraceContext.get());
     }
 
     /** T-041：专业负责人确认建议。 */
@@ -46,10 +47,11 @@ public class AdjustmentController {
         }
     }
 
-    /** T-042/AC-21：年度交付检查，显式暴露缺口。 */
+    /** T-042/AC-21：年度交付检查，显式暴露缺口。year 缺省取当前自然年。 */
     @GetMapping("/adjustments/annual-check")
-    public ApiResponse<?> annualCheck(@RequestParam int year) {
-        return ApiResponse.ok(adjustmentService.annualCheck(year), TraceContext.get());
+    public ApiResponse<?> annualCheck(@RequestParam(required = false) Integer year) {
+        int y = year == null ? java.time.Year.now().getValue() : year;
+        return ApiResponse.ok(adjustmentService.annualCheck(y), TraceContext.get());
     }
 
     /** T-041：编制调整建议（草案）。 */

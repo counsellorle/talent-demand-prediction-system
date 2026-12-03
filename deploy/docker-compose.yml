@@ -99,17 +99,29 @@ services:
       AUTH_JWT_FILTER_ENABLED: ${AUTH_JWT_FILTER_ENABLED:-true}
       API_AUTH_ENABLED: ${API_AUTH_ENABLED:-true}
       API_AUTH_KEY: ${API_AUTH_KEY}
-      # AI / 向量
+      # AI / 向量（小米 MiMo：OpenAI 兼容协议，鉴权头为 api-key 且无前缀）
       AI_LLM_GATEWAY_URL: ${AI_LLM_GATEWAY_URL}
       AI_LLM_API_KEY: ${AI_LLM_API_KEY}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-mimo-v2.6-flash}
+      AI_EMBED_MODEL: ${AI_EMBED_MODEL:-default}
+      AI_AUTH_HEADER: ${AI_AUTH_HEADER:-api-key}
+      # 用单横线：允许 .env 显式留空（MiMo 的 api-key 头无前缀）
+      AI_AUTH_PREFIX: ${AI_AUTH_PREFIX-Bearer }
+      AI_LLM_TIMEOUT_MS: ${AI_LLM_TIMEOUT_MS:-30000}
+      AI_LLM_MAX_RETRIES: ${AI_LLM_MAX_RETRIES:-2}
       VECTOR_STORE: jdbc
+      # 预警阈值（环比变化率，0.08=8%，OPEN-07 可配置口径）
+      WARNING_THRESHOLD: ${WARNING_THRESHOLD:-0.08}
       # 报告导出中文字体（容器内仅有 DejaVu，缺中文字体会导致 PDF 生成失败）
       REPORT_FONT_PATH: ${REPORT_FONT_PATH:-/opt/talent/fonts/simhei.ttf}
+      # 报告产物目录：挂载到宿主机，容器重建后已生成报告仍可下载
+      REPORT_OUTPUT_DIR: /opt/talent/reports
       TZ: Asia/Shanghai
     ports:
       - "8080:8080"
     volumes:
       - /opt/talent/fonts:/opt/talent/fonts:ro
+      - /opt/talent/reports:/opt/talent/reports
     depends_on:
       mysql:
         condition: service_healthy

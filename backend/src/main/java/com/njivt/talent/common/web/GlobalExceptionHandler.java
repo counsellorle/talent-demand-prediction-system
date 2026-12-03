@@ -35,6 +35,19 @@ public class GlobalExceptionHandler {
                 ErrorCode.VALIDATION_ERROR.getMessage(), TraceContext.get());
     }
 
+    /** 请求参数缺失/类型错误：客户端问题，返回 E400，而不是 500 内部错误。 */
+    @ExceptionHandler({
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class
+    })
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiResponse<Void> handleBadRequest(Exception ex) {
+        log.warn("bad request: {}", ex.getMessage());
+        return ApiResponse.fail(ErrorCode.VALIDATION_ERROR.getCode(),
+                "请求参数缺失或格式不正确", TraceContext.get());
+    }
+
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public ApiResponse<Void> handleUnexpected(Exception ex) {

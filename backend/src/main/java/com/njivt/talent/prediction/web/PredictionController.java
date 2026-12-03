@@ -110,8 +110,11 @@ public class PredictionController {
             @RequestParam(required = false) String dimension) {
         DimensionType dim = dimension == null || dimension.trim().isEmpty()
                 ? DimensionType.SKILL : DimensionType.valueOf(dimension.toUpperCase());
-        List<WarningService.WarningCandidate> candidates =
-                java.util.Collections.<WarningService.WarningCandidate>emptyList();
+        // 候选必须来自真实预测趋势：此前固定传空列表，导致阈值配置后仍永远无预警
+        PredictionDashboardService.Snapshot snap = dashboard.snapshot(dim);
+        List<WarningService.WarningCandidate> candidates = snap == null
+                ? java.util.Collections.<WarningService.WarningCandidate>emptyList()
+                : dashboard.warningCandidates(snap.getTrend());
         WarningResult result = warningService.evaluate(dim, candidates);
         return ApiResponse.ok(result, TraceContext.get());
     }

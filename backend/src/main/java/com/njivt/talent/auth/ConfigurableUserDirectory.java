@@ -46,6 +46,19 @@ public class ConfigurableUserDirectory implements AuthService.UserDirectory {
         return a == null ? null : a.role;
     }
 
+    /** 账号清单（脱敏）：只返回用户名与角色，不返回口令摘要。 */
+    @Override
+    public java.util.List<AuthService.AccountView> listAccounts() {
+        java.util.List<AuthService.AccountView> out = new java.util.ArrayList<AuthService.AccountView>();
+        java.util.List<String> names = new java.util.ArrayList<String>(accounts.keySet());
+        java.util.Collections.sort(names);
+        for (String name : names) {
+            Account a = accounts.get(name);
+            out.add(new AuthService.AccountView(name, a.role, "ENABLED"));
+        }
+        return out;
+    }
+
     /** 供冒烟/联调生成摘要：echo -n 口令 | sha256sum。 */
     public static String sha256(String value) {
         try {

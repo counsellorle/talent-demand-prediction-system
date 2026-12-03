@@ -1,4 +1,4 @@
-import http, { unwrap } from './client'
+import http, { unwrap, unwrapOptional } from './client'
 import type { ApiResponse } from '@/types/api'
 
 /** 预测看板查询参数（T-035） */
@@ -34,7 +34,7 @@ export interface PredictionSnapshot {
 /** 查询预测快照；无数据时后端返回 data=null，前端显式空态（不返回空数组占位） */
 export async function queryPrediction(q: PredictionQuery): Promise<PredictionSnapshot | null> {
   const resp = await http.get<ApiResponse<PredictionSnapshot | null>>('/analytics/prediction', { params: q })
-  return unwrap(resp)
+  return unwrapOptional(resp)
 }
 
 /** 预警候选（T-032） */

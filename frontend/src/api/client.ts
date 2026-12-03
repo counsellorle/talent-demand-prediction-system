@@ -145,4 +145,34 @@ export function unwrap<T>(response: { data: ApiResponse<T> }): T {
   return body.data
 }
 
+/**
+ * 解包可为空响应：code=0 时原样返回 data（含 null）。
+ * 用于「业务成功但无数据」的查询端点（如预测快照未生成），由调用方显式渲染空态，
+ * 不把 null 误判为失败（否则无数据时页面会显示「加载失败」）。
+ */
+export function unwrapOptional<T>(response: { data: ApiResponse<T | null> }): T | null {
+  const body = response.data
+  if (body.code !== '0') {
+    throw new Error(`[${body.code}] ${errorText(body.code, body.message)}`)
+  }
+  return body.data
+}
+
+/** 从内存访问令牌解析角色（JWT payload.roles），用于前端按权限渲染菜单/页签；不做鉴权判定。 */
+export function getAccessRoles(): string[] {
+  if (!accessToken) return []
+  try {
+    const payload = accessToken.split('.')[1]
+    if (!payload) return []
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
+    const json = decodeURIComponent(
+      atob(base64).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')
+    )
+    const obj = JSON.parse(json) as { roles?: unknown }
+    return Array.isArray(obj.roles) ? obj.roles.map(String) : []
+  } catch {
+    return []
+  }
+}
+
 export default http

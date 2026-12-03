@@ -2,6 +2,8 @@ package com.njivt.talent.prediction.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.njivt.talent.ai.gateway.LlmGateway;
+import com.njivt.talent.common.log.TraceContext;
 import com.njivt.talent.prediction.domain.DemandSample;
 import com.njivt.talent.prediction.domain.DimensionType;
 import com.njivt.talent.prediction.domain.PredictionResult;
@@ -62,8 +64,17 @@ public class PredictionOrchestrationService {
         }
 
         // 2. 大模型解读（模块内 Bean 调用）
+        //    外部网关不可达/超时属「依赖不可用」，按 ADR-03（数值由确定性统计负责、模型只做解读）
+        //    降级为确定性结论并显式标注；模型输出非法（缺 conclusion）仍显式失败，不臆造。
         String statsJson = toJson(analysis);
-        String rawInterpretation = ai.interpret(dimensionType.name(), statsJson);
+        String rawInterpretation;
+        try {
+            rawInterpretation = ai.interpret(dimensionType.name(), statsJson);
+        } catch (LlmGateway.AiGatewayException e) {
+            log.warn("大模型网关不可达，降级为确定性统计结论 [traceId={}]: {}",
+                    TraceContext.get(), e.getMessage());
+            rawInterpretation = degradedConclusion(analysis);
+        }
 
         // 3. 结构化校验：必需结论字段存在，失败显式
         String conclusion;
@@ -92,6 +103,42 @@ public class PredictionOrchestrationService {
         log.info("prediction completed: dimension={}, samples={}, resultId={}",
                 dimensionType, samples.size(), saved.getId());
         return saved;
+    }
+
+    /**
+     * 降级结论：仅用确定性统计已算出的真实数值组织文字，显式标注来源，
+     * 不引入任何未经计算的推断（ADR-03 / 失败显式）。
+     */
+    private String degradedConclusion(DeterministicStatistics.AnalysisResult analysis) {
+        StringBuilder text = new StringBuilder("基于确定性统计：");
+        List<DeterministicStatistics.TrendPoint> trend = analysis.getTrend();
+        if (!trend.isEmpty()) {
+            DeterministicStatistics.TrendPoint first = trend.get(0);
+            DeterministicStatistics.TrendPoint last = trend.get(trend.size() - 1);
+            text.append(first.getPeriod()).append(" 至 ").append(last.getPeriod())
+                    .append(" 需求总量由 ").append(first.getTotal())
+                    .append(" 变为 ").append(last.getTotal());
+            if (trend.size() > 1) {
+                text.append("，最新环比 ")
+                        .append(String.format(java.util.Locale.ROOT, "%+.1f%%", last.getMomGrowth() * 100));
+            }
+            text.append("；");
+        }
+        List<DeterministicStatistics.RankingItem> ranking = analysis.getRanking();
+        if (!ranking.isEmpty()) {
+            DeterministicStatistics.RankingItem top = ranking.get(0);
+            text.append("需求最高为 ").append(top.getItem())
+                    .append("（").append(top.getTotal()).append("）；");
+        }
+        if (!analysis.getLimitations().isEmpty()) {
+            text.append("限制：").append(String.join("；", analysis.getLimitations())).append("；");
+        }
+        text.append("结论由确定性统计算法生成（大模型解读暂不可用）。");
+
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<String, Object>();
+        payload.put("conclusion", text.toString());
+        payload.put("degraded", Boolean.TRUE);
+        return toJson(payload);
     }
 
     private String toJson(Object obj) {

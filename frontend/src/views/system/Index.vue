@@ -1,15 +1,25 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import {
   queryAuditLogs, exportAuditLogs, queryRoles, queryUsers, type AuditLog
 } from '@/api/system'
+import { getAccessRoles } from '@/api/client'
 
 /**
  * M6 / T-058 系统管理：审计日志（只读）、CSV 导出、角色与用户列表。
- * 角色由后端 JWT 令牌解析（前端不传 role，不可伪造）；审计员仅可读日志/导出（AC-25）。
- * 用户列表后端当前返回空列表，如实展示空态，不伪造数据。
+ * 角色由后端 JWT 令牌解析（前端不传 role，不可伪造）；
+ * 按角色适配页签，避免三员分立下越权页签直接报错（AC-25/30/31）：
+ * - 审计员：审计日志只读 + 导出；
+ * - 系统管理员：用户/角色（不参与审计与业务审批，INV-06）；
+ * - 其他角色：显式提示无系统管理权限。
  */
-const activeTab = ref('audit')
+const myRoles = getAccessRoles()
+const isAuditor = computed(() => myRoles.includes('AUDITOR'))
+const canManage = computed(() => myRoles.includes('SYSTEM_ADMIN') || myRoles.includes('SECURITY_ADMIN'))
+const hasSystemAccess = computed(() => isAuditor.value || canManage.value)
+
+const activeTab = ref(isAuditor.value ? 'audit' : canManage.value ? 'roles' : 'none')
+
 const logLoading = ref(false)
 const logError = ref<string | null>(null)
 const logs = ref<AuditLog[]>([])
@@ -17,7 +27,7 @@ const exporting = ref(false)
 const exportError = ref<string | null>(null)
 
 const roleLoading = ref(false)
-const roles = ref<string[]>([])
+const roleList = ref<string[]>([])
 const userLoading = ref(false)
 const users = ref<unknown[]>([])
 
@@ -54,7 +64,7 @@ async function doExport() {
 
 async function loadRoles() {
   roleLoading.value = true
-  try { roles.value = await queryRoles() } catch { roles.value = [] } finally { roleLoading.value = false }
+  try { roleList.value = await queryRoles() } catch { roleList.value = [] } finally { roleLoading.value = false }
 }
 
 async function loadUsers() {
@@ -63,20 +73,29 @@ async function loadUsers() {
 }
 
 function onTabChange(name: string) {
-  if (name === 'roles') loadRoles()
+  if (name === 'roles' && roleList.value.length === 0) loadRoles()
   if (name === 'users') loadUsers()
 }
 
-onMounted(loadLogs)
+onMounted(() => {
+  // 只加载当前角色有权访问的数据，避免无谓的越权请求
+  if (isAuditor.value) loadLogs()
+  if (canManage.value) loadRoles()
+})
 </script>
 
 <template>
   <div class="system-page">
     <el-card>
       <template #header><span>系统管理</span></template>
-      <el-tabs v-model="activeTab" @tab-change="onTabChange">
-        <!-- 审计日志 -->
-        <el-tab-pane label="审计日志" name="audit">
+
+      <!-- 无系统管理权限：显式说明职责边界，不展示空页签 -->
+      <el-result v-if="!hasSystemAccess" icon="warning" title="当前角色无系统管理权限"
+                 :sub-title="`当前角色：${myRoles.join('、') || '未知'}；审计日志仅审计员可读，用户与角色管理由系统管理员/安全管理员负责（三员分立）`" />
+
+      <el-tabs v-else v-model="activeTab" @tab-change="onTabChange">
+        <!-- 审计日志：仅审计员 -->
+        <el-tab-pane v-if="isAuditor" label="审计日志" name="audit">
           <div class="tab-actions">
             <el-button type="primary" size="small" :loading="exporting" @click="doExport">导出 CSV</el-button>
             <el-button size="small" @click="loadLogs">刷新</el-button>
@@ -97,21 +116,22 @@ onMounted(loadLogs)
           </el-table>
         </el-tab-pane>
 
-        <!-- 角色 -->
-        <el-tab-pane label="角色管理" name="roles">
+        <!-- 角色：系统管理员 / 安全管理员 -->
+        <el-tab-pane v-if="canManage" label="角色管理" name="roles">
           <el-skeleton v-if="roleLoading" :rows="4" animated />
-          <el-empty v-else-if="roles.length === 0" description="暂无角色数据或无权访问" />
-          <el-table v-else :data="roles.map((r, i) => ({ code: r.split(':')[0], label: r.split(':')[1] || '', id: i }))"
+          <el-empty v-else-if="roleList.length === 0" description="暂无角色数据或无权访问" />
+          <el-table v-else :data="roleList.map((r, i) => ({ code: r.split(':')[0], label: r.split(':')[1] || '', id: i }))"
                     size="small" border>
             <el-table-column prop="code" label="角色编码" />
             <el-table-column prop="label" label="角色名称" />
           </el-table>
         </el-tab-pane>
 
-        <!-- 用户 -->
-        <el-tab-pane label="用户管理" name="users">
+        <!-- 用户：系统管理员 -->
+        <el-tab-pane v-if="canManage" label="用户管理" name="users">
           <el-skeleton v-if="userLoading" :rows="4" animated />
-          <el-empty v-else-if="users.length === 0" description="用户目录由环境变量配置，当前无动态用户记录" />
+          <el-empty v-else-if="users.length === 0"
+                    description="用户目录由 AUTH_ACCOUNTS 环境变量配置，当前无动态用户记录" />
           <el-table v-else :data="users" size="small" border />
         </el-tab-pane>
       </el-tabs>

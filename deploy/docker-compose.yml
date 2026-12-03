@@ -103,9 +103,13 @@ services:
       AI_LLM_GATEWAY_URL: ${AI_LLM_GATEWAY_URL}
       AI_LLM_API_KEY: ${AI_LLM_API_KEY}
       VECTOR_STORE: jdbc
+      # 报告导出中文字体（容器内仅有 DejaVu，缺中文字体会导致 PDF 生成失败）
+      REPORT_FONT_PATH: ${REPORT_FONT_PATH:-/opt/talent/fonts/simhei.ttf}
       TZ: Asia/Shanghai
     ports:
       - "8080:8080"
+    volumes:
+      - /opt/talent/fonts:/opt/talent/fonts:ro
     depends_on:
       mysql:
         condition: service_healthy

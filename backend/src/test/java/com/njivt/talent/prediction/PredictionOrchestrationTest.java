@@ -1,5 +1,6 @@
 package com.njivt.talent.prediction;
 
+import com.njivt.talent.ai.gateway.LlmGateway;
 import com.njivt.talent.prediction.domain.DemandSample;
 import com.njivt.talent.prediction.domain.DimensionType;
 import com.njivt.talent.prediction.domain.PredictionResult;
@@ -29,9 +30,11 @@ class PredictionOrchestrationTest {
     static class FakePredictAi implements PredictionOrchestrationService.AiInterpreter {
         String conclusion = "需求上升";
         boolean fail = false;
+        boolean gatewayDown = false;
 
         @Override
         public String interpret(String dimension, String statisticsJson) {
+            if (gatewayDown) throw new LlmGateway.AiGatewayException("大模型网关超时或不可达");
             if (fail) throw new IllegalStateException("大模型网关不可用");
             return "{\"conclusion\":\"" + conclusion + "\",\"highlights\":[\"Java\"],"
                     + "\"sources\":[\"公开招聘平台\"]}";
@@ -88,5 +91,22 @@ class PredictionOrchestrationTest {
         assertThrows(RuntimeException.class,
                 () -> orchestration.run(DimensionType.SKILL, Collections.<DemandSample>emptyList()),
                 "数据不足不得输出无依据预测");
+    }
+
+    /**
+     * ADR-03：数值由确定性统计负责，大模型只做解读。
+     * 因此外部网关不可达时降级为确定性结论（显式标注来源），不中断预测；
+     * 与「模型输出非法须失败」区分——后者是输出不可信，前者是外部依赖不可用。
+     */
+    @Test
+    void 外部大模型不可达时降级为确定性结论并显式标注() {
+        ai.gatewayDown = true;
+        PredictionResult result = orchestration.run(DimensionType.SKILL, samples());
+
+        assertNotNull(result, "网关不可达不应中断预测");
+        assertTrue(result.getConclusion().contains("确定性统计"),
+                "降级结论须显式标注由确定性统计生成，不得冒充大模型解读");
+        assertEquals(1, repository.findAll().size(), "降级结论基于真实统计，允许入库");
+        assertEquals("公开招聘平台", result.getSourceChannel(), "溯源三字段不因降级丢失");
     }
 }

@@ -18,8 +18,11 @@ const dialogVisible = ref(false)
 const submitting = ref(false)
 const formError = ref<string | null>(null)
 const form = reactive<CreateCollectionTaskPayload>({
-  taskName: '', mode: 'MANUAL', sourceType: '', legalBasis: '', cronExpr: ''
+  taskName: '', sourceId: 1, mode: 'MANUAL', sourceType: '', legalBasis: '', cronExpr: ''
 })
+
+/** 后端白名单（INV-09 / OPEN-06）：非公开来源会被拒绝，前端限选避免误填 */
+const SOURCE_TYPES = ['公开渠道', '招聘平台公开信息', '行业资料', '统计公开数据', '采购人提供资料']
 
 async function load() {
   loading.value = true
@@ -37,6 +40,7 @@ async function load() {
 function openCreate() {
   formError.value = null
   form.taskName = ''
+  form.sourceId = 1
   form.mode = 'MANUAL'
   form.sourceType = ''
   form.legalBasis = ''
@@ -48,6 +52,10 @@ async function submitCreate() {
   formError.value = null
   if (!form.taskName.trim() || !form.sourceType.trim() || !form.legalBasis.trim()) {
     formError.value = '任务名称、来源类型与合法依据均为必填项'
+    return
+  }
+  if (!form.sourceId || Number(form.sourceId) <= 0) {
+    formError.value = '数据源 ID 必填且须为正整数（采集任务须绑定数据源）'
     return
   }
   if (form.mode === 'SCHEDULED' && !form.cronExpr?.trim()) {
@@ -113,8 +121,14 @@ onMounted(load)
         <el-form-item v-if="form.mode === 'SCHEDULED'" label="Cron 表达式" required>
           <el-input v-model="form.cronExpr" placeholder="如：0 0 2 * * ?" />
         </el-form-item>
+        <el-form-item label="数据源 ID" required>
+          <el-input-number v-model="form.sourceId" :min="1" :step="1" style="width: 160px" />
+          <span class="hint">采集任务须绑定数据源（后端强校验）</span>
+        </el-form-item>
         <el-form-item label="来源类型" required>
-          <el-input v-model="form.sourceType" placeholder="如：公开招聘公告" />
+          <el-select v-model="form.sourceType" style="width: 220px" placeholder="仅限合法公开来源">
+            <el-option v-for="t in SOURCE_TYPES" :key="t" :label="t" :value="t" />
+          </el-select>
         </el-form-item>
         <el-form-item label="合法依据" required>
           <el-input v-model="form.legalBasis" placeholder="如：公开信息，符合 OPEN-06" />
@@ -131,4 +145,5 @@ onMounted(load)
 <style scoped>
 .collection-page { padding: 8px; }
 .card-header { display: flex; justify-content: space-between; align-items: center; }
+.hint { margin-left: 10px; font-size: 12px; color: #909399; }
 </style>

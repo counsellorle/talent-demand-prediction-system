@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import * as echarts from 'echarts'
 import {
   queryPrediction, queryWarnings, runPrediction, getTask,
   type PredictionQuery, type PredictionSnapshot, type WarningResult,
   type PredictionSample, type TaskView
 } from '@/api/prediction'
+import { aggregateTrend } from '@/utils/trend'
 
 /**
  * T-035 预测看板：趋势/排行/预警可视化（ECharts）。
@@ -17,6 +18,7 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const data = ref<PredictionSnapshot | null>(null)
 const warnings = ref<WarningResult | null>(null)
+const trendPoints = computed(() => aggregateTrend(data.value?.trend))
 
 const trendChart = ref<HTMLDivElement | null>(null)
 const rankingChart = ref<HTMLDivElement | null>(null)
@@ -40,8 +42,6 @@ async function load() {
     ])
     data.value = snapshot
     warnings.value = warn
-    await nextTick()
-    renderCharts()
   } catch (e) {
     data.value = null
     warnings.value = null
@@ -49,20 +49,52 @@ async function load() {
   } finally {
     loading.value = false
   }
+  // 骨架屏关闭后再初始化图表，确保图表容器已挂载，否则 ref 为空、画布不生成
+  if (!error.value) {
+    await nextTick()
+    renderCharts()
+  }
 }
 
 function renderCharts() {
   if (!data.value) return
-  if (trendChart.value) {
+  if (trendChart.value && trendPoints.value.length) {
     if (!trendInstance) trendInstance = echarts.init(trendChart.value)
     trendInstance.setOption({
-      tooltip: { trigger: 'axis' },
-      xAxis: { type: 'category', data: data.value.trend.map(p => p.period) },
-      yAxis: { type: 'value' },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'cross', label: { backgroundColor: '#606266' } } },
+      grid: { left: 52, right: 24, top: 30, bottom: 36 },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        data: trendPoints.value.map(p => p.period),
+        axisLine: { lineStyle: { color: '#DCDFE6' } },
+        axisLabel: { color: '#606266' }
+      },
+      yAxis: {
+        type: 'value',
+        name: '需求量',
+        nameTextStyle: { color: '#909399' },
+        splitLine: { lineStyle: { color: '#F0F2F5' } },
+        axisLabel: { color: '#606266' }
+      },
       series: [{
         name: '需求量', type: 'line', smooth: true,
-        data: data.value.trend.map(p => p.value),
-        itemStyle: { color: '#409EFF' }
+        symbol: 'circle', symbolSize: 7,
+        lineStyle: { width: 3, color: '#409EFF' },
+        itemStyle: { color: '#409EFF', borderColor: '#fff', borderWidth: 2 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(64,158,255,0.30)' },
+            { offset: 1, color: 'rgba(64,158,255,0.02)' }
+          ])
+        },
+        markLine: {
+          silent: true, symbol: 'none',
+          lineStyle: { type: 'dashed', color: '#E6A23C' },
+          label: { formatter: '均值 {c}', color: '#E6A23C', position: 'insideEndTop' },
+          data: [{ type: 'average', name: '均值' }]
+        },
+        data: trendPoints.value.map(p => p.value)
       }]
     }, true)
   }
@@ -194,7 +226,8 @@ window.addEventListener('resize', resize)
         <el-row :gutter="16" style="margin-top: 16px">
           <el-col :span="12">
             <div class="section-title">需求趋势</div>
-            <div ref="trendChart" class="chart"></div>
+            <div v-if="trendPoints.length" ref="trendChart" class="chart"></div>
+            <el-empty v-else description="预测结果暂不包含时间序列" :image-size="70" />
           </el-col>
           <el-col :span="12">
             <div class="section-title">技能热度排行</div>

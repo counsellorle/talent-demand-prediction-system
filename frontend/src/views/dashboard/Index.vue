@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+import * as echarts from 'echarts'
 import {
   queryPrediction, queryWarnings,
   type PredictionSnapshot, type WarningResult
 } from '@/api/prediction'
+import { aggregateTrend } from '@/utils/trend'
 
 /**
- * 工作台：聚合预测概览、预警提示与快捷入口。
+ * 工作台：聚合预测概览、需求趋势曲线、预警提示与快捷入口。
  * 三态显式：加载骨架、空态 el-empty、错误态 el-alert，不伪造数据。
  */
 const router = useRouter()
@@ -15,6 +17,10 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const snapshot = ref<PredictionSnapshot | null>(null)
 const warnings = ref<WarningResult | null>(null)
+
+const trendEl = ref<HTMLDivElement | null>(null)
+let trendChart: echarts.ECharts | null = null
+const trendPoints = computed(() => aggregateTrend(snapshot.value?.trend))
 
 const quickEntries = [
   { title: '数据采集', path: '/collection', desc: '配置采集任务，接入合法公开数据' },
@@ -42,9 +48,60 @@ async function load() {
   } finally {
     loading.value = false
   }
+  // 骨架屏关闭后再初始化图表，确保图表容器已挂载
+  if (!error.value) {
+    await nextTick()
+    renderTrend()
+  }
 }
 
+function renderTrend() {
+  if (!trendEl.value || !trendPoints.value.length) return
+  if (!trendChart) trendChart = echarts.init(trendEl.value)
+  trendChart.setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: 52, right: 20, top: 24, bottom: 34 },
+    xAxis: {
+      type: 'category',
+      boundaryGap: false,
+      data: trendPoints.value.map(p => p.period),
+      axisLine: { lineStyle: { color: '#DCDFE6' } },
+      axisLabel: { color: '#606266' }
+    },
+    yAxis: {
+      type: 'value',
+      name: '需求量',
+      nameTextStyle: { color: '#909399' },
+      splitLine: { lineStyle: { color: '#F0F2F5' } },
+      axisLabel: { color: '#606266' }
+    },
+    series: [{
+      name: '技能需求',
+      type: 'line',
+      smooth: true,
+      symbol: 'circle',
+      symbolSize: 6,
+      lineStyle: { width: 3, color: '#409EFF' },
+      itemStyle: { color: '#409EFF', borderColor: '#fff', borderWidth: 2 },
+      areaStyle: {
+        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: 'rgba(64,158,255,0.30)' },
+          { offset: 1, color: 'rgba(64,158,255,0.02)' }
+        ])
+      },
+      data: trendPoints.value.map(p => p.value)
+    }]
+  }, true)
+}
+
+function resize() { trendChart?.resize() }
+
+window.addEventListener('resize', resize)
 onMounted(load)
+onBeforeUnmount(() => {
+  trendChart?.dispose()
+  window.removeEventListener('resize', resize)
+})
 </script>
 
 <template>
@@ -67,6 +124,10 @@ onMounted(load)
         <el-alert v-if="warnings && warnings.warnings.length > 0" :closable="false" type="warning"
                   style="margin-top: 10px" show-icon
                   :title="`当前有 ${warnings.warnings.length} 条技能预警，请前往预测看板查看`" />
+
+        <el-divider content-position="left">需求趋势（技能维度）</el-divider>
+        <div v-if="trendPoints.length" ref="trendEl" class="trend-chart"></div>
+        <el-empty v-else description="该预测结果暂无时间序列数据" :image-size="70" />
       </template>
     </el-card>
 
@@ -86,6 +147,7 @@ onMounted(load)
 
 <style scoped>
 .dashboard-page { padding: 8px; }
+.trend-chart { height: 260px; width: 100%; }
 .entry-card { cursor: pointer; }
 .entry-title { font-weight: 600; color: #303133; margin-bottom: 6px; }
 .entry-desc { font-size: 12px; color: #909399; }

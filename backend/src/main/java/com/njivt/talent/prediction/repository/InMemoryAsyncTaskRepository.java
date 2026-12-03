@@ -39,5 +39,5 @@ public class InMemoryAsyncTaskRepository implements AsyncTaskRepository {
     @Override
     public List<AsyncTask> findAll() { return new ArrayList<AsyncTask>(store.values()); }
 
-    public Long nextId() { return seq.incrementAndGet(); }
-}
+    @Override
+    public Long nextId() { return seq.incrementAndGet(); }}

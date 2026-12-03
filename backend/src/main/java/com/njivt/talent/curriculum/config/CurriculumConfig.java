@@ -11,6 +11,12 @@ import com.njivt.talent.curriculum.repository.InMemoryCourseUpdateRepository;
 import com.njivt.talent.curriculum.repository.InMemoryKnowledgePointRepository;
 import com.njivt.talent.curriculum.repository.InMemoryProjectCaseRepository;
 import com.njivt.talent.curriculum.repository.InMemoryReportRepository;
+import com.njivt.talent.curriculum.repository.JdbcAdjustmentRepository;
+import com.njivt.talent.curriculum.repository.JdbcAnnualReportRepository;
+import com.njivt.talent.curriculum.repository.JdbcCourseRepository;
+import com.njivt.talent.curriculum.repository.JdbcCourseUpdateRepository;
+import com.njivt.talent.curriculum.repository.JdbcKnowledgePointRepository;
+import com.njivt.talent.curriculum.repository.JdbcProjectCaseRepository;
 import com.njivt.talent.curriculum.repository.KnowledgePointRepository;
 import com.njivt.talent.curriculum.repository.ProjectCaseRepository;
 import com.njivt.talent.curriculum.repository.ReportRepository;
@@ -18,8 +24,10 @@ import com.njivt.talent.curriculum.service.AdjustmentService;
 import com.njivt.talent.curriculum.service.AnnualReportService;
 import com.njivt.talent.curriculum.service.CourseUpdateService;
 import com.njivt.talent.curriculum.service.CurriculumService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.function.Predicate;
 
@@ -31,16 +39,37 @@ import java.util.function.Predicate;
 public class CurriculumConfig {
 
     @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public CourseRepository jdbcCourseRepository(JdbcTemplate jdbcTemplate) {
+        return new JdbcCourseRepository(jdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "memory", matchIfMissing = true)
     public CourseRepository courseRepository() {
         return new InMemoryCourseRepository();
     }
 
     @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public KnowledgePointRepository jdbcKnowledgePointRepository(JdbcTemplate jdbcTemplate) {
+        return new JdbcKnowledgePointRepository(jdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "memory", matchIfMissing = true)
     public KnowledgePointRepository knowledgePointRepository() {
         return new InMemoryKnowledgePointRepository();
     }
 
     @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public ProjectCaseRepository jdbcProjectCaseRepository(JdbcTemplate jdbcTemplate) {
+        return new JdbcProjectCaseRepository(jdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "memory", matchIfMissing = true)
     public ProjectCaseRepository projectCaseRepository() {
         return new InMemoryProjectCaseRepository();
     }
@@ -62,6 +91,13 @@ public class CurriculumConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public CourseUpdateRepository jdbcCourseUpdateRepository(JdbcTemplate jdbcTemplate) {
+        return new JdbcCourseUpdateRepository(jdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "memory", matchIfMissing = true)
     public CourseUpdateRepository courseUpdateRepository() {
         return new InMemoryCourseUpdateRepository();
     }
@@ -72,6 +108,13 @@ public class CurriculumConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public AdjustmentRepository jdbcAdjustmentRepository(JdbcTemplate jdbcTemplate) {
+        return new JdbcAdjustmentRepository(jdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "memory", matchIfMissing = true)
     public AdjustmentRepository adjustmentRepository() {
         return new InMemoryAdjustmentRepository();
     }
@@ -82,6 +125,13 @@ public class CurriculumConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public ReportRepository jdbcAnnualReportRepository(JdbcTemplate jdbcTemplate) {
+        return new JdbcAnnualReportRepository(jdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "memory", matchIfMissing = true)
     public ReportRepository reportRepository() {
         return new InMemoryReportRepository();
     }

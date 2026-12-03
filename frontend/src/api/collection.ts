@@ -1,7 +1,7 @@
 import http, { unwrap } from './client'
 import type { ApiResponse } from '@/types/api'
 
-/** M1 / T-013 数据采集 API：任务列表与创建（REQ-02 / AC-03）。 */
+/** M1/M7 数据采集 API：任务配置、执行、执行历史与数据概览（REQ-02 / AC-03 / AC-04）。 */
 
 export type CollectionTaskMode = 'MANUAL' | 'SCHEDULED'
 
@@ -15,6 +15,8 @@ export interface CollectionTask {
   lastRunAt: string | null
   sourceType: string
   legalBasis: string
+  sourceConfig: string | null
+  lastRunSummary: string | null
   createdBy: number | null
   createdAt: string | null
   updatedAt: string | null
@@ -27,7 +29,42 @@ export interface CreateCollectionTaskPayload {
   cronExpr?: string
   sourceType: string
   legalBasis: string
+  /** 数据源配置 JSON：{"adapter":"EXCEL_DATASET","path":"/opt/talent/data/x.xlsx","limit":20000,"dimension":"POSITION"} */
+  sourceConfig?: string
   createdBy?: number
+}
+
+export interface CollectionRun {
+  id: number
+  taskId: number
+  sourceId: number | null
+  adapter: string
+  status: 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'FAILED' | string
+  startedAt: string | null
+  finishedAt: string | null
+  fetchedCount: number
+  insertedCount: number
+  duplicateCount: number
+  rejectedCount: number
+  entityCount: number
+  positionCount: number
+  errorMessage: string | null
+  sourceRef: string | null
+  triggeredBy: number | null
+}
+
+export interface CollectionSummary {
+  persistence: 'jdbc' | 'memory' | string
+  note?: string
+  adapters: string[]
+  fields: string[]
+  enterpriseCount?: number
+  positionCount?: number
+  demandCount?: number
+  skillCount?: number
+  taskCount?: number
+  runCount?: number
+  latestRun?: CollectionRun | null
 }
 
 /** 查询采集任务列表。 */
@@ -36,8 +73,34 @@ export async function listCollectionTasks(): Promise<CollectionTask[]> {
   return unwrap(resp)
 }
 
-/** 创建采集任务（来源类型/合法依据必填，后端校验 OPEN-06 合法公开来源）。 */
+/** 创建采集任务（来源类型/合法依据必填，后端校验合法公开来源）。 */
 export async function createCollectionTask(payload: CreateCollectionTaskPayload): Promise<CollectionTask> {
   const resp = await http.post<ApiResponse<CollectionTask>>('/collection/tasks', payload)
+  return unwrap(resp)
+}
+
+/**
+ * 执行一次采集。大批量导入（上万行）可能耗时数十秒，故单独放宽超时；
+ * 成功、部分成功、失败都由返回的 run.status 显式表达，不静默。
+ */
+export async function runCollectionTask(id: number, predict = false): Promise<CollectionRun> {
+  const resp = await http.post<ApiResponse<CollectionRun>>(`/collection/tasks/${id}/run`, null, {
+    params: { predict },
+    timeout: 300000
+  })
+  return unwrap(resp)
+}
+
+/** 查询某任务的执行历史。 */
+export async function listCollectionRuns(id: number, limit = 20): Promise<CollectionRun[]> {
+  const resp = await http.get<ApiResponse<CollectionRun[]>>(`/collection/tasks/${id}/runs`, {
+    params: { limit }
+  })
+  return unwrap(resp)
+}
+
+/** 已入库数据概览：企业/岗位/需求/技能条数，用于确认"采集确实落库了"。 */
+export async function getCollectionSummary(): Promise<CollectionSummary> {
+  const resp = await http.get<ApiResponse<CollectionSummary>>('/collection/summary')
   return unwrap(resp)
 }

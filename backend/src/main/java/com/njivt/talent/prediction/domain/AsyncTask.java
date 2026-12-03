@@ -7,7 +7,8 @@ import java.util.Date;
  * 幂等键 = taskType + bizKey（如 PREDICT + 维度组合#模型版本）。
  */
 public class AsyncTask {
-    private final Long id;
+    /** 主键由仓储分配：内存实现预分配，JDBC 实现插入后回填（故非 final）。 */
+    private Long id;
     private final String taskType;
     private final String bizKey;
     private TaskStatus status;
@@ -29,6 +30,7 @@ public class AsyncTask {
     }
 
     public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
     public String getTaskType() { return taskType; }
     public String getBizKey() { return bizKey; }
     public TaskStatus getStatus() { return status; }

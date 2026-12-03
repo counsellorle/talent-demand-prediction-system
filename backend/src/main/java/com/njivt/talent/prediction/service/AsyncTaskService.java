@@ -27,15 +27,11 @@ public class AsyncTaskService {
     public AsyncTask submit(String taskType, String bizKey) {
         AsyncTask existing = repository.findByBizKey(taskType, bizKey);
         if (existing != null) return existing;
-        Long id = (repository instanceof InMemoryAsyncTaskRepository)
-                ? ((InMemoryAsyncTaskRepository) repository).nextId()
-                : nextFallbackId();
+        // 主键分配交给仓储：内存实现预分配自增，JDBC 实现插入后回填（避免重启后 id 从 1 重来撞主键）
+        Long id = repository.nextId();
         AsyncTask task = new AsyncTask(id, taskType, bizKey);
         return repository.save(task);
     }
-
-    private long fallbackSeq = 0;
-    private Long nextFallbackId() { return ++fallbackSeq; }
 
     public AsyncTask getById(Long id) {
         AsyncTask task = repository.findById(id);

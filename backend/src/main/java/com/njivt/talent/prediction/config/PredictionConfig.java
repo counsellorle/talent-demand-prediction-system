@@ -5,6 +5,9 @@ import com.njivt.talent.prediction.repository.AsyncTaskRepository;
 import com.njivt.talent.prediction.repository.InMemoryAsyncTaskRepository;
 import com.njivt.talent.prediction.repository.InMemoryModelEvaluationRepository;
 import com.njivt.talent.prediction.repository.InMemoryPredictionResultRepository;
+import com.njivt.talent.prediction.repository.JdbcAsyncTaskRepository;
+import com.njivt.talent.prediction.repository.JdbcModelEvaluationRepository;
+import com.njivt.talent.prediction.repository.JdbcPredictionResultRepository;
 import com.njivt.talent.prediction.repository.ModelEvaluationRepository;
 import com.njivt.talent.prediction.repository.PredictionResultRepository;
 import com.njivt.talent.prediction.service.AsyncTaskService;
@@ -13,8 +16,10 @@ import com.njivt.talent.prediction.service.ModelEvaluationService;
 import com.njivt.talent.prediction.service.PredictionDashboardService;
 import com.njivt.talent.prediction.service.PredictionOrchestrationService;
 import com.njivt.talent.prediction.service.WarningService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * M3 预测域装配。仓储用内存实现（无 MySQL 环境可验证业务逻辑）；
@@ -38,7 +43,20 @@ public class PredictionConfig {
         };
     }
 
+    /**
+     * 仓储实现按 app.persistence 切换：
+     * - jdbc：写入 MySQL，重启不丢（生产默认，deploy 中显式设置）；
+     * - memory：进程内存储，保证单元/上下文测试零数据库依赖。
+     * 两个 Bean 的装配条件互斥，服务层只依赖接口。
+     */
     @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public PredictionResultRepository jdbcPredictionResultRepository(JdbcTemplate jdbcTemplate) {
+        return new JdbcPredictionResultRepository(jdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "memory", matchIfMissing = true)
     public PredictionResultRepository predictionResultRepository() {
         return new InMemoryPredictionResultRepository();
     }
@@ -51,6 +69,13 @@ public class PredictionConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public AsyncTaskRepository jdbcAsyncTaskRepository(JdbcTemplate jdbcTemplate) {
+        return new JdbcAsyncTaskRepository(jdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "memory", matchIfMissing = true)
     public AsyncTaskRepository asyncTaskRepository() {
         return new InMemoryAsyncTaskRepository();
     }
@@ -79,6 +104,13 @@ public class PredictionConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public ModelEvaluationRepository jdbcModelEvaluationRepository(JdbcTemplate jdbcTemplate) {
+        return new JdbcModelEvaluationRepository(jdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "memory", matchIfMissing = true)
     public ModelEvaluationRepository modelEvaluationRepository() {
         return new InMemoryModelEvaluationRepository();
     }

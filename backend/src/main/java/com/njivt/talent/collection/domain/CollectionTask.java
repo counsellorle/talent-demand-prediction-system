@@ -15,6 +15,10 @@ public class CollectionTask {
     private Date lastRunAt;
     private String sourceType;
     private String legalBasis;
+    /** 数据源配置 JSON（adapter/path/url/columnMapping/limit），由适配器解析；不保存任何凭据。 */
+    private String sourceConfig;
+    /** 最近一次执行摘要（抓取/入库/跳过条数），便于列表直接回答"跑过没有、结果如何"。 */
+    private String lastRunSummary;
     private Long createdBy;
     private Date createdAt;
     private Date updatedAt;
@@ -37,6 +41,10 @@ public class CollectionTask {
     public void setSourceType(String sourceType) { this.sourceType = sourceType; }
     public String getLegalBasis() { return legalBasis; }
     public void setLegalBasis(String legalBasis) { this.legalBasis = legalBasis; }
+    public String getSourceConfig() { return sourceConfig; }
+    public void setSourceConfig(String sourceConfig) { this.sourceConfig = sourceConfig; }
+    public String getLastRunSummary() { return lastRunSummary; }
+    public void setLastRunSummary(String lastRunSummary) { this.lastRunSummary = lastRunSummary; }
     public Long getCreatedBy() { return createdBy; }
     public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
     public Date getCreatedAt() { return createdAt; }

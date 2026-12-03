@@ -31,7 +31,7 @@ public class CollectionTaskController {
     public ApiResponse<CollectionTask> create(@RequestBody CreateCollectionTaskRequest req) {
         CreateCollectionTaskCommand cmd = new CreateCollectionTaskCommand(
                 req.getTaskName(), req.getSourceId(), req.getMode(), req.getCronExpr(),
-                req.getSourceType(), req.getLegalBasis(), req.getCreatedBy());
+                req.getSourceType(), req.getLegalBasis(), req.getSourceConfig(), req.getCreatedBy());
         return ApiResponse.ok(service.create(cmd), TraceContext.get());
     }
 

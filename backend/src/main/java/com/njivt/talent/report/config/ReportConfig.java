@@ -16,6 +16,7 @@ import com.njivt.talent.report.service.ReportGenerationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,6 +37,13 @@ public class ReportConfig {
     private static final Logger log = LoggerFactory.getLogger(ReportConfig.class);
 
     @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public ReportRepository jdbcReportRepository(org.springframework.jdbc.core.JdbcTemplate jdbcTemplate) {
+        return new com.njivt.talent.report.repository.JdbcReportRepository(jdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "memory", matchIfMissing = true)
     public ReportRepository reportRepositoryM5() {
         return new InMemoryReportRepository();
     }

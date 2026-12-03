@@ -474,3 +474,12 @@
 > - 部署：报告产物目录挂载 `/opt/talent/reports`，容器重建后已生成报告仍可下载；`.env` 注入 MiMo 配置与 `WARNING_THRESHOLD=0.08`；补充 `secadmin`（SECURITY_ADMIN）、`lead01`（PROFESSIONAL_LEAD）、`analyst01`（DATA_ANALYST）三个账号，六角色齐备。
 > - 验证：后端全量 **210 用例通过**（0 失败 0 错误 2 跳过）；无头 Chromium 三角色七模块巡检 0 控制台错误、0 失败请求；端到端实测用户列表 6 账号、3 维度预测（6 个月趋势）、3 采集任务、1 报告、课程更新“提交→审批”闭环（APPROVED）。
 > - 已知限制：预测/采集/报告/课程建议仍为内存仓储，后端重启后需重新生成（数据库表已存在但领域字段（如 collection_task.source_type/legal_basis、prediction_result.conclusion）与表结构未对齐，切换 JDBC 需先补 V10 迁移）；采集执行适配层未接外部数据源，仍只做任务配置。
+
+> **【M7 数据落库 + 采集执行接入外部数据：已完成，2026-12-03（部署机实测）】**
+> - **持久化**：新增 V10 迁移对齐领域与 schema（`collection_task.source_type/legal_basis/source_config/last_run_summary`、`prediction_result.conclusion`、`model_evaluation.model_code/model_version`、`recruitment_demand.record_key` 唯一索引、`enterprise` 名称唯一索引），并新建 `collection_run`（执行留痕）与 `annual_report`（年度报告归档）两表。
+> - **仓储切换**：新增 11 个 JDBC 仓储（采集任务/执行记录、预测结果、异步任务、模型评估、报告、课程、知识点、项目案例、课程更新、调整建议、年度报告），统一由 `app.persistence=jdbc|memory` 切换；默认 memory 保证 210 个用例零数据库依赖，生产 `APP_PERSISTENCE=jdbc`（compose 已默认 jdbc，日志与页面均显示当前模式）。
+> - **采集执行**：新增适配器层 `collection/adapter`——`EXCEL_DATASET`（POI 只读，支持大文件）、`CSV_DATASET`（流式 + 引号/BOM）、`HTTP_JSON`（主机白名单 + robots.txt 检查，fail-closed，5xx 重试 1 次、4xx 不重试）；`TabularRecordMapper` 用列名别名表归一化（覆盖智联/CnOpenData 两类表头），数值/日期解析失败置空不猜测。
+> - **入库**：`JdbcCollectionRunner` 事务内写 `enterprise`/`position`/`recruitment_demand`/`skill`，`record_key`（SHA-256）保证幂等；每批写 `data_quality` 完整率与 `processing_ledger` 处理台账；执行结果写入 `collection_run`（抓取/入库/重复/拒绝/企业/岗位六类计数）。可选 `predict=true` 时按月份聚合真实数据直接跑预测（top10 维度值）。
+> - **实测（192.168.40.136）**：智联招聘 2024 数据集 13464 行导入成功——企业 1940 家、岗位 11909 个、招聘需求 13472 条、技能标签 14619 条；重复执行 0 新增 13464 跳过（幂等）；CSV 增量导入 1 条新增 + 异常行 1 条拒绝（PARTIAL）；HTTP 通道在 `robots.txt Disallow` 时明确 FAILED，改为允许后抓取 3 条入库，证明合规检查真实生效而非装饰。
+> - **重启验证**：重启后端容器后 4 类数据与 3 个采集任务全在；以真实数据生成的报告（Word/Excel/PDF）重启后仍可下载（`/reports/2/download?format=PDF` 200，14358 字节）；POSITION 维度预测趋势仍在（2024-05~09）。
+> - **遗留**：采集执行为同步调用（13464 行约 13 秒），更大数据量应改为异步任务 + 进度轮询；robots 解析为基础实现（仅支持 `User-agent: *` 的 Disallow 前缀），不支持通配符与 Crawl-delay；`predictFromData` 固定取总量前 10 的维度值，避免样本爆炸。

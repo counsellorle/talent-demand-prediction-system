@@ -12,6 +12,8 @@ public class CreateCollectionTaskRequest {
     private String cronExpr;
     private String sourceType;
     private String legalBasis;
+    /** 数据源配置 JSON（如 {"adapter":"EXCEL_DATASET","path":"/opt/talent/data/x.xlsx","limit":5000}）。 */
+    private String sourceConfig;
     private Long createdBy;
 
     public String getTaskName() { return taskName; }
@@ -26,6 +28,8 @@ public class CreateCollectionTaskRequest {
     public void setSourceType(String sourceType) { this.sourceType = sourceType; }
     public String getLegalBasis() { return legalBasis; }
     public void setLegalBasis(String legalBasis) { this.legalBasis = legalBasis; }
+    public String getSourceConfig() { return sourceConfig; }
+    public void setSourceConfig(String sourceConfig) { this.sourceConfig = sourceConfig; }
     public Long getCreatedBy() { return createdBy; }
     public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
 }

@@ -110,6 +110,11 @@ services:
       AI_LLM_TIMEOUT_MS: ${AI_LLM_TIMEOUT_MS:-30000}
       AI_LLM_MAX_RETRIES: ${AI_LLM_MAX_RETRIES:-2}
       VECTOR_STORE: jdbc
+      # 业务数据持久化（M7）：jdbc=写入 MySQL，重启不丢；memory 仅用于测试
+      APP_PERSISTENCE: ${APP_PERSISTENCE:-jdbc}
+      # 采集执行：HTTP 数据源主机白名单（逗号分隔，留空则只允许数据集导入）
+      COLLECTION_ALLOWED_HOSTS: ${COLLECTION_ALLOWED_HOSTS:-}
+      COLLECTION_HTTP_TIMEOUT_MS: ${COLLECTION_HTTP_TIMEOUT_MS:-10000}
       # 预警阈值（环比变化率，0.08=8%，OPEN-07 可配置口径）
       WARNING_THRESHOLD: ${WARNING_THRESHOLD:-0.08}
       # 报告导出中文字体（容器内仅有 DejaVu，缺中文字体会导致 PDF 生成失败）
@@ -122,6 +127,8 @@ services:
     volumes:
       - /opt/talent/fonts:/opt/talent/fonts:ro
       - /opt/talent/reports:/opt/talent/reports
+      # 采集数据集目录（Excel/CSV 放入即被任务读取；只读挂载避免容器改写原始数据）
+      - /opt/talent/data:/opt/talent/data:ro
     depends_on:
       mysql:
         condition: service_healthy

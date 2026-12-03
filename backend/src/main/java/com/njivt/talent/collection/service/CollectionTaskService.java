@@ -22,7 +22,7 @@ public class CollectionTaskService {
 
     /** INV-09 / DEP-01：合法公开数据源类型白名单。非公开渠道一律拒绝（OPEN-06 已收敛）。 */
     private static final Set<String> LEGAL_PUBLIC_SOURCE_TYPES = new HashSet<>(Arrays.asList(
-            "公开渠道", "招聘平台公开信息", "行业资料", "统计公开数据", "采购人提供资料"));
+            "公开渠道", "招聘平台公开信息", "行业资料", "统计公开数据", "采购人提供资料", "数据集文件"));
 
     public CollectionTaskService(CollectionTaskRepository repository) {
         this.repository = repository;
@@ -38,6 +38,7 @@ public class CollectionTaskService {
         task.setCronExpr(cmd.getCronExpr());
         task.setSourceType(cmd.getSourceType());
         task.setLegalBasis(cmd.getLegalBasis());
+        task.setSourceConfig(cmd.getSourceConfig());
         task.setCreatedBy(cmd.getCreatedBy());
         task.setStatus("IDLE");
         Date now = new Date();

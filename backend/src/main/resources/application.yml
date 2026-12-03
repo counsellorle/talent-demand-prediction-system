@@ -46,6 +46,13 @@ management:
       enabled: true
 
 app:
+  # 业务数据持久化：jdbc=写入 MySQL（生产，重启不丢）；memory=进程内（测试/无库环境）。
+  # 生产部署在 deploy/.env 中显式设置 APP_PERSISTENCE=jdbc，避免"忘了配就丢数据"。
+  persistence: ${APP_PERSISTENCE:memory}
+  collection:
+    # HTTP 数据源主机白名单（逗号分隔）。留空则拒绝所有 HTTP 抓取，仅允许 Excel/CSV 数据集导入。
+    allowed-hosts: ${COLLECTION_ALLOWED_HOSTS:}
+    http-timeout-ms: ${COLLECTION_HTTP_TIMEOUT_MS:10000}
   jwt:
     secret: ${JWT_SECRET:}
     access-token-ttl-hours: ${JWT_ACCESS_TTL_HOURS:2}

@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router'
+import { getAccessToken } from '@/api/client'
 
 /** 页面路由骨架，对应 spec.md SCN 与 tasks.md 各业务域 */
 const routes: RouteRecordRaw[] = [
@@ -16,6 +17,19 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory(),
   routes
+})
+
+/**
+ * M6 / ADR-04：访问令牌仅存内存，受保护页面须先登录。
+ * 未登录访问业务页跳 /login，登录后回跳原目标；meta.public 页面（登录页）直接放行。
+ * 注意：刷新页面内存令牌丢失会跳回登录页，这是"令牌不落 localStorage"的既定权衡。
+ */
+router.beforeEach((to) => {
+  if (to.meta.public) return true
+  if (!getAccessToken()) {
+    return { path: '/login', query: to.fullPath === '/' ? undefined : { redirect: to.fullPath } }
+  }
+  return true
 })
 
 export default router

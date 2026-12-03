@@ -1,10 +1,125 @@
 <script setup lang="ts">
-// M0 骨架页：system 业务内容在对应里程碑实现
+import { ref, onMounted } from 'vue'
+import {
+  queryAuditLogs, exportAuditLogs, queryRoles, queryUsers, type AuditLog
+} from '@/api/system'
+
+/**
+ * M6 / T-058 系统管理：审计日志（只读）、CSV 导出、角色与用户列表。
+ * 角色由后端 JWT 令牌解析（前端不传 role，不可伪造）；审计员仅可读日志/导出（AC-25）。
+ * 用户列表后端当前返回空列表，如实展示空态，不伪造数据。
+ */
+const activeTab = ref('audit')
+const logLoading = ref(false)
+const logError = ref<string | null>(null)
+const logs = ref<AuditLog[]>([])
+const exporting = ref(false)
+const exportError = ref<string | null>(null)
+
+const roleLoading = ref(false)
+const roles = ref<string[]>([])
+const userLoading = ref(false)
+const users = ref<unknown[]>([])
+
+async function loadLogs() {
+  logLoading.value = true
+  logError.value = null
+  try {
+    logs.value = await queryAuditLogs()
+  } catch (e) {
+    logs.value = []
+    logError.value = e instanceof Error ? e.message : '未知错误'
+  } finally {
+    logLoading.value = false
+  }
+}
+
+async function doExport() {
+  exporting.value = true
+  exportError.value = null
+  try {
+    const blob = await exportAuditLogs()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `audit-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    exportError.value = e instanceof Error ? e.message : '导出失败'
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function loadRoles() {
+  roleLoading.value = true
+  try { roles.value = await queryRoles() } catch { roles.value = [] } finally { roleLoading.value = false }
+}
+
+async function loadUsers() {
+  userLoading.value = true
+  try { users.value = await queryUsers() } catch { users.value = [] } finally { userLoading.value = false }
+}
+
+function onTabChange(name: string) {
+  if (name === 'roles') loadRoles()
+  if (name === 'users') loadUsers()
+}
+
+onMounted(loadLogs)
 </script>
 
 <template>
-  <el-card>
-    <template #header><span>system</span></template>
-    <el-empty description="模块建设中（M0 骨架）" />
-  </el-card>
+  <div class="system-page">
+    <el-card>
+      <template #header><span>系统管理</span></template>
+      <el-tabs v-model="activeTab" @tab-change="onTabChange">
+        <!-- 审计日志 -->
+        <el-tab-pane label="审计日志" name="audit">
+          <div class="tab-actions">
+            <el-button type="primary" size="small" :loading="exporting" @click="doExport">导出 CSV</el-button>
+            <el-button size="small" @click="loadLogs">刷新</el-button>
+          </div>
+          <el-alert v-if="exportError" :title="`导出失败：${exportError}`" type="error" show-icon :closable="false"
+                    style="margin-bottom: 12px" />
+          <el-skeleton v-if="logLoading" :rows="6" animated />
+          <el-alert v-else-if="logError" :title="`加载失败：${logError}`" type="error" show-icon />
+          <el-empty v-else-if="logs.length === 0" description="暂无审计日志" />
+          <el-table v-else :data="logs" size="small" border>
+            <el-table-column prop="id" label="ID" width="70" />
+            <el-table-column prop="timestamp" label="时间" width="160" />
+            <el-table-column prop="actor" label="操作人" width="120" />
+            <el-table-column prop="operation" label="操作" width="140" />
+            <el-table-column prop="detail" label="详情" />
+            <el-table-column prop="result" label="结果" width="90" />
+            <el-table-column prop="traceId" label="TraceId" width="180" />
+          </el-table>
+        </el-tab-pane>
+
+        <!-- 角色 -->
+        <el-tab-pane label="角色管理" name="roles">
+          <el-skeleton v-if="roleLoading" :rows="4" animated />
+          <el-empty v-else-if="roles.length === 0" description="暂无角色数据或无权访问" />
+          <el-table v-else :data="roles.map((r, i) => ({ code: r.split(':')[0], label: r.split(':')[1] || '', id: i }))"
+                    size="small" border>
+            <el-table-column prop="code" label="角色编码" />
+            <el-table-column prop="label" label="角色名称" />
+          </el-table>
+        </el-tab-pane>
+
+        <!-- 用户 -->
+        <el-tab-pane label="用户管理" name="users">
+          <el-skeleton v-if="userLoading" :rows="4" animated />
+          <el-empty v-else-if="users.length === 0" description="用户目录由环境变量配置，当前无动态用户记录" />
+          <el-table v-else :data="users" size="small" border />
+        </el-tab-pane>
+      </el-tabs>
+    </el-card>
+  </div>
 </template>
+
+<style scoped>
+.system-page { padding: 8px; }
+.tab-actions { display: flex; gap: 8px; margin-bottom: 12px; }
+</style>

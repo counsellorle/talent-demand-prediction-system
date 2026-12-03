@@ -20,7 +20,9 @@ async function onSubmit(): Promise<void> {
   try {
     await login({ username: username.value, password: password.value })
     ElMessage.success('登录成功')
-    await router.push('/dashboard')
+    // 回跳登录前目标页；无 redirect 则进工作台
+    const redirect = router.currentRoute.value.query.redirect
+    await router.push(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/dashboard')
   } catch (e: unknown) {
     const code = (e as { message?: string })?.message?.match(/E\d+/)?.[0] ?? 'E401'
     ElMessage.error(errorText(code, '登录失败'))

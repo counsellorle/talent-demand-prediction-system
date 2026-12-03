@@ -25,7 +25,10 @@ export const router = createRouter({
  * 注意：刷新页面内存令牌丢失会跳回登录页，这是"令牌不落 localStorage"的既定权衡。
  */
 router.beforeEach((to) => {
-  if (to.meta.public) return true
+  if (to.meta.public) {
+    // 已登录再访问登录页，直接进系统，避免重复登录
+    return getAccessToken() ? { path: '/dashboard' } : true
+  }
   if (!getAccessToken()) {
     return { path: '/login', query: to.fullPath === '/' ? undefined : { redirect: to.fullPath } }
   }

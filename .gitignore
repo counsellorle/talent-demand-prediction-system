@@ -13,3 +13,9 @@ frontend/node_modules/
 
 # 本地开发环境变量（含真实凭据）
 env.dev.sh
+
+# M6 部署真实凭据与备份产物（仅提交 .example）
+deploy/.env
+deploy/backup/backup.conf
+deploy/backup/output/
+deploy/nginx/certs/

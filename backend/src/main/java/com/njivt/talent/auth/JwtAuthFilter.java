@@ -1,0 +1,93 @@
+package com.njivt.talent.auth;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.njivt.talent.common.exception.BusinessException;
+import com.njivt.talent.common.log.TraceContext;
+import com.njivt.talent.common.response.ApiResponse;
+import org.springframework.http.MediaType;
+
+import javax.servlet.Filter;
+import javax.servlet.FilterChain;
+import javax.servlet.ServletException;
+import javax.servlet.ServletRequest;
+import javax.servlet.ServletResponse;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * M6 / T-053/055 / AC-31 / ADR-04：JWT 认证过滤器。
+ *
+ * - 权威角色来源：从 Authorization: Bearer <token> 解析，注入 request attribute；
+ * - 无令牌/非法令牌显式 E401，不放行（失败显式）；
+ * - 令牌禁止进 URL：不从 query 参数读取（ADR-04）；
+ * - 探针 /health /ready 与登录/刷新端点免鉴权（否则无法登录）。
+ *
+ * 注：本过滤器不自行做功能权限判定（RBAC 由 Controller/策略层按注入角色执行），
+ *     仅负责身份与角色的可信传递，避免角色从请求参数伪造（AC-31）。
+ */
+public class JwtAuthFilter implements Filter {
+
+    public static final String ROLES_ATTRIBUTE = "auth.roles";
+    public static final String SUBJECT_ATTRIBUTE = "auth.subject";
+
+    private final JwtTokenService jwt;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public JwtAuthFilter(JwtTokenService jwt) {
+        this.jwt = jwt;
+    }
+
+    @Override
+    public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+            throws IOException, ServletException {
+        HttpServletRequest http = (HttpServletRequest) request;
+        HttpServletResponse resp = (HttpServletResponse) response;
+
+        if (isPublic(http)) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        String header = http.getHeader("Authorization");
+        if (header == null || !header.startsWith("Bearer ")) {
+            writeError(resp, 401, "E401", "未认证：缺少 Bearer 访问令牌");
+            return;
+        }
+        String token = header.substring("Bearer ".length()).trim();
+        try {
+            JwtTokenService.AccessTokenClaims claims = jwt.parseAccessToken(token);
+            http.setAttribute(ROLES_ATTRIBUTE, new ArrayList<>(claims.getRoles()));
+            http.setAttribute(SUBJECT_ATTRIBUTE, claims.getSubject());
+        } catch (BusinessException e) {
+            writeError(resp, 401, "E401", e.getMessage());
+            return;
+        }
+        chain.doFilter(request, response);
+    }
+
+    /** 免鉴权路径：探针 + 登录/刷新（获取令牌的入口）。 */
+    private boolean isPublic(HttpServletRequest req) {
+        String path = req.getRequestURI();
+        if ("/health".equals(path) || "/ready".equals(path)) return true;
+        if ("/actuator/health".equals(path)) return true;
+        String method = req.getMethod();
+        if ("POST".equals(method)
+                && ("/api/v1/auth/login".equals(path) || "/api/v1/auth/refresh".equals(path))) {
+            return true;
+        }
+        return false;
+    }
+
+    private void writeError(HttpServletResponse resp, int status, String code, String message)
+            throws IOException {
+        resp.setStatus(status);
+        resp.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        resp.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        ApiResponse<?> body = ApiResponse.fail(code, message, TraceContext.get());
+        resp.getWriter().write(objectMapper.writeValueAsString(body));
+    }
+}

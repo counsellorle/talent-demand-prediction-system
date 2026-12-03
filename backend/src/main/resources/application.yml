@@ -69,6 +69,13 @@ app:
     enabled: ${API_AUTH_ENABLED:false}
     # 合法 API Key（环境变量注入，禁止入库）
     key: ${API_AUTH_KEY:}
+  auth:
+    # JWT 认证过滤器开关：默认关闭便于联调；生产设 true 后受保护端点须 Bearer 令牌，角色从令牌解析（不可伪造）
+    jwt-filter-enabled: ${AUTH_JWT_FILTER_ENABLED:false}
+    # 刷新令牌存储：memory（联调默认）/ redis（生产，需 spring.redis 可用）
+    refresh-store: ${AUTH_REFRESH_STORE:memory}
+    # 用户凭证目录：格式 username:sha256(password):ROLE，逗号分隔；口令摘要来自环境变量，明文不入库
+    accounts: ${AUTH_ACCOUNTS:}
   trace:
     header-name: X-Trace-Id
 

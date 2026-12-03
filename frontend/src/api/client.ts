@@ -16,6 +16,8 @@ interface RetryConfig extends InternalAxiosRequestConfig {
 }
 
 let accessToken: string | null = null
+let refreshToken: string | null = null
+let authUsername: string | null = null
 let refreshing: Promise<string> | null = null
 
 export function setAccessToken(token: string | null): void {
@@ -24,6 +26,16 @@ export function setAccessToken(token: string | null): void {
 
 export function getAccessToken(): string | null {
   return accessToken
+}
+
+/** M6 / T-054：刷新令牌与用户名仅存内存（ADR-04，不落 localStorage/URL）。 */
+export function setRefreshContext(username: string | null, token: string | null): void {
+  authUsername = username
+  refreshToken = token
+}
+export function clearRefreshContext(): void {
+  authUsername = null
+  refreshToken = null
 }
 
 /** T-052：外部 API Key（从环境变量注入，非令牌；与 Bearer token 并存）。 */
@@ -42,10 +54,13 @@ http.interceptors.request.use((config) => {
 })
 
 async function refreshAccessToken(): Promise<string> {
-  const { data } = await axios.post<ApiResponse<{ accessToken: string }>>(
-    '/api/v1/auth/refresh',
-    {},
-    { withCredentials: true }
+  if (!refreshToken || !authUsername) {
+    throw new Error('无刷新令牌，请重新登录')
+  }
+  // 走类型化 http 客户端（继承 baseURL 与 trace 头）；刷新令牌与用户名仅内存传递
+  const { data } = await http.post<ApiResponse<{ accessToken: string }>>(
+    '/auth/refresh',
+    { username: authUsername, refreshToken }
   )
   if (data.code !== '0' || !data.data?.accessToken) {
     throw new Error('refresh failed')
@@ -102,6 +117,7 @@ http.interceptors.response.use(
         return http.request(config)
       } catch {
         setAccessToken(null)
+        clearRefreshContext()
         error.message = errorText('E401')
         throw error
       }

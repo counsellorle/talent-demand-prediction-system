@@ -1,0 +1,11 @@
+# M6 / T-059：备份配置样例（真实口令不入库）
+# 用法：cp backup.conf.example backup.conf，填写真实值，chmod 600 backup.conf
+
+BACKUP_DIR=./output
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_USER=talent
+MYSQL_PASSWORD=CHANGE_ME
+DB_NAME=talent_db
+RETENTION_DAYS=30
+# 日志卷与 Redis 卷的快照路径由部署机运维策略配置（不在此文件写死）

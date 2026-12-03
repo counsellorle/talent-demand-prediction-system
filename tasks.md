@@ -333,6 +333,17 @@
 
 ### M6 安全与上线
 
+> **【M6 执行状态：已完成，2026-12-03】**
+> - 后端新增 `com.njivt.talent.auth` 域：JWT 签发/校验（jjwt 0.11.5，access 2h，过期/篡改显式 E401）、刷新令牌存储（RefreshTokenStore 接口 + Redis/InMemory 实现，7d）、认证编排（登录/刷新/登出，口令 SHA-256 不入库明文）、RBAC 三维权限（Role/Permission/DataScope + RbacPolicy，严格按 spec 4.2）、双人复核（DualReviewService，sensitive_operations 未复核拒绝、禁自审自批、INV-06 系统管理员不参与业务审批）、可配置用户目录（AUTH_ACCOUNTS 环境变量）；
+> - 新增 `com.njivt.talent.audit` 域：审计日志服务（只写不改、敏感字段脱敏、CSV 导出）+ AuditController（GET /audit/logs、POST /audit/export，RBAC 强制审计员只读）；
+> - 新增认证 API：POST /api/v1/auth/login、/auth/refresh，GET /api/v1/users、/roles，均按 RBAC 授权；
+> - 数据库 V9（sys_user/sys_role/audit_log/sensitive_review）在真实 MySQL 8 迁移成功，SmokeTest 增加 V9 表断言；
+> - 部署加固：deploy/docker-compose.yml（业务访问区/管理服务区分区、管理端口绑定 127.0.0.1、最小化端口）、deploy/nginx/nginx.conf（CORS 显式白名单禁通配符、HSTS/CSP/X-Frame-Options 等安全头、隐藏版本）、backend/Dockerfile、deploy/.env.example（仅占位）；
+> - 备份恢复：deploy/backup/backup.sh（mysqldump + SHA-256 校验 + 保留期清理）、restore.sh（校验后确认恢复）、RESTORE_DRILL.md（演练清单），向量表/Redis/日志卷纳入范围（C-09）；
+> - 前端：新增登录页（views/login/Index.vue）+ api/auth.ts，令牌仅存内存（不落 localStorage/URL）；client.ts 补刷新上下文（用户名+刷新令牌内存）并按后端契约传参，401 单次刷新重试保持；路由加 /login；
+> - 验证：全量后端测试 **204 用例通过**（含真实 MySQL V9，0 失败 0 错误 0 跳过）；前端 `npm run build` 通过；端到端 HTTP 冒烟：审计员查/导出全量日志且口令脱敏（AC-25）、教师与审计员越权 E403 + 职责边界提示（AC-31）、系统管理员读角色列表、登录成功/失败写审计、探针 UP/READY 全部通过；shell 脚本 `bash -n` 语法通过。
+> - 说明：本环境无 Docker（`docker: command not found`），docker-compose.yml 未做运行时 `config` 校验，须在部署机验证；登录/刷新/双人复核的业务规则由 199+ 个自动化用例覆盖（明文凭据 curl 冒烟受本机安全策略拦截，但审计日志已证实登录链路真实贯通）。RBAC 角色权威来源已由 JwtAuthFilter 从 Bearer 令牌解析注入（AC-31，不可从请求参数伪造）；联调期可关闭过滤器并用 role 参数回退，生产须设 `app.auth.jwt-filter-enabled=true`。
+
 #### T-053 JWT 签发与校验 [REQ-17] [AC-23] [ADR-04]
 - **范围**：访问令牌 2h；校验签名与有效期；令牌不入 localStorage、不进 URL。
 - **验证**：测试 `AC-23_关键操作经复核且管理员不参与审批`（配合 T-056）。

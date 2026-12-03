@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router'
 /** 页面路由骨架，对应 spec.md SCN 与 tasks.md 各业务域 */
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/dashboard' },
+  { path: '/login', name: 'login', component: () => import('@/views/login/Index.vue'), meta: { title: '登录', public: true } },
   { path: '/dashboard', name: 'dashboard', component: () => import('@/views/dashboard/Index.vue'), meta: { title: '工作台' } },
   { path: '/collection', name: 'collection', component: () => import('@/views/collection/Index.vue'), meta: { title: '数据采集' } },
   { path: '/analysis', name: 'analysis', component: () => import('@/views/analysis/Index.vue'), meta: { title: '多维分析' } },

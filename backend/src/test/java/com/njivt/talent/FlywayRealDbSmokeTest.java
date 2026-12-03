@@ -44,6 +44,10 @@ class FlywayRealDbSmokeTest {
             assertTrue(tables.contains("course_update"), "V7 course_update 应已迁移");
             assertTrue(tables.contains("adjustment"), "V7 adjustment 应已迁移");
             assertTrue(tables.contains("report"), "V8.1 report 应已迁移");
+            assertTrue(tables.contains("sys_user"), "V9 sys_user 应已迁移（M6 安全域）");
+            assertTrue(tables.contains("sys_role"), "V9 sys_role 应已迁移（M6 RBAC）");
+            assertTrue(tables.contains("audit_log"), "V9 audit_log 应已迁移（M6 审计）");
+            assertTrue(tables.contains("sensitive_review"), "V9 sensitive_review 应已迁移（M6 双人复核）");
 
             // INV-12 报告三格式 + 来源链路字段就位
             try (ResultSet rs = conn.getMetaData().getColumns(null, null, "report", "formats")) {

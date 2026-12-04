@@ -147,7 +147,8 @@ public class AiAdminController {
         out.put("model", p.getChatModel());
         long start = System.currentTimeMillis();
         try {
-            String reply = gateway.generate("请回复 ok 两个字符，用于连通性测试。", p.toRuntimeConfig(), "TEST");
+            String reply = gateway.generate("请回复 ok 两个字符，用于连通性测试。",
+                    settings.runtimeConfigFor(id), "TEST");
             out.put("success", true);
             out.put("latencyMs", System.currentTimeMillis() - start);
             out.put("reply", reply == null ? "" : reply.trim());

@@ -79,6 +79,32 @@ class AiSettingsTest {
     }
 
     @Test
+    void 环境变量派生配置不落库密钥且运行期回退() {
+        // 种子记录按设计不保存密钥（避免明文副本进数据库与备份）
+        AiProvider seeded = service.listRaw().get(0);
+        seeded.setApiKey("");
+        assertEquals("", service.listRaw().get(0).getApiKey(), "种子配置不得保存明文密钥");
+
+        // 运行期回退：地址与环境变量一致时用环境变量密钥，且不改变库内记录
+        AiRuntimeConfig cfg = service.runtimeConfigFor(seeded.getId());
+        assertEquals("env-secret-key-123456", cfg.getApiKey());
+        assertTrue(cfg.usable());
+        assertEquals("", service.listRaw().get(0).getApiKey(), "回退不得写回库内记录");
+        assertFalse(service.listMasked().get(0).getApiKey().contains("env-secret-key-123456"));
+    }
+
+    @Test
+    void 网关地址与环境变量不一致时不回退密钥() {
+        AiProvider seeded = service.listRaw().get(0);
+        seeded.setApiKey("");
+        seeded.setBaseUrl("https://other.example.com/v1");
+
+        AiRuntimeConfig cfg = service.runtimeConfigFor(seeded.getId());
+        assertEquals("", cfg.getApiKey(), "地址不同不得把环境变量密钥发到别的主机");
+        assertFalse(cfg.usable());
+    }
+
+    @Test
     void 非法参数显式拒绝() {
         AiProvider bad = provider("BAD", "m", false);
         bad.setBaseUrl("ftp://x");

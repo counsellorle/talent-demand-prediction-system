@@ -206,6 +206,27 @@ public class AiSettingsService {
         return masked(requireRaw(id));
     }
 
+    /**
+     * 某条配置的运行时配置（连通性测试用）。
+     *
+     * <p>库里不保存环境变量派生的密钥（避免明文副本落到数据库与备份里），因此当记录密钥为空
+     * 且网关地址与环境变量一致时，运行期临时回退到 {@code AI_LLM_API_KEY}。该回退只存在于
+     * 内存中的运行时对象，不写回数据库，也不出现在任何接口返回里。</p>
+     */
+    public AiRuntimeConfig runtimeConfigFor(Long id) {
+        AiRuntimeConfig base = requireRaw(id).toRuntimeConfig();
+        String key = base.getApiKey();
+        if (key == null || key.trim().isEmpty()) {
+            AppProperties.AiService env = props.getAiService();
+            if (env.getLlmGatewayUrl() != null && env.getLlmGatewayUrl().equals(base.getBaseUrl())) {
+                key = env.getApiKey();
+            }
+        }
+        return new AiRuntimeConfig(base.getName(), base.getBaseUrl(), key, base.getChatModel(),
+                base.getEmbedModel(), base.getAuthHeader(), base.getAuthPrefix(), base.getTemperature(),
+                base.getMaxTokens(), base.getTimeoutMs(), base.getMaxRetries());
+    }
+
     // ------------------------------------------------------------------ 用量
 
     /** 记录一次调用（网关返回什么就记什么）。 */
@@ -369,14 +390,17 @@ public class AiSettingsService {
                 if (count != null && count == 0) {
                     AppProperties.AiService env = props.getAiService();
                     try {
+                        // 密钥不落库：种子记录只保存网关/模型等非敏感字段，密钥在运行期取自
+                        // AI_LLM_API_KEY（见 runtimeConfigFor / effective），避免明文副本进入
+                        // 数据库与备份。页面上配置的自定义供应商仍按其填写的密钥存库。
                         jdbc.update("INSERT INTO ai_provider (name, provider, base_url, api_key, chat_model,"
                                         + " embed_model, auth_header, auth_prefix, timeout_ms, max_retries,"
                                         + " is_default, enabled, remark)"
-                                        + " VALUES ('环境变量','OPENAI_COMPAT',?,?,?,?,?,?,?,?,1,1,?)",
-                                env.getLlmGatewayUrl(), env.getApiKey(), env.getChatModel(),
+                                        + " VALUES ('环境变量','OPENAI_COMPAT',?,'',?,?,?,?,?,?,1,1,?)",
+                                env.getLlmGatewayUrl(), env.getChatModel(),
                                 env.getEmbedModel(), env.getAuthHeader(), env.getAuthPrefix(),
                                 env.getTimeoutMs(), env.getMaxRetries(),
-                                "由 AI_LLM_* 环境变量导入，可在页面改为自定义配置");
+                                "由 AI_LLM_* 环境变量导入；密钥不落库，运行期取环境变量，可在页面改为自定义配置");
                     } catch (RuntimeException ignore) {
                         // 并发首次写入重复键，忽略
                     }

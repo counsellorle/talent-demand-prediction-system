@@ -62,11 +62,17 @@ public class JwtAuthFilter implements Filter {
             JwtTokenService.AccessTokenClaims claims = jwt.parseAccessToken(token);
             http.setAttribute(ROLES_ATTRIBUTE, new ArrayList<>(claims.getRoles()));
             http.setAttribute(SUBJECT_ATTRIBUTE, claims.getSubject());
+            // 供非控制器路径（如大模型网关写用量台账）记录操作人
+            ActorContext.set(claims.getSubject());
         } catch (BusinessException e) {
             writeError(resp, 401, "E401", e.getMessage());
             return;
         }
-        chain.doFilter(request, response);
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            ActorContext.clear();
+        }
     }
 
     /** 免鉴权路径：探针 + 登录/刷新（获取令牌的入口）。 */

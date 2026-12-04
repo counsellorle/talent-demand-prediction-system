@@ -78,6 +78,10 @@ public class AuthService {
                 Collections.singletonList(role == null ? Role.TEACHER.name() : role.name()));
         String refresh = jwt.issueRefreshToken();
         refreshStore.save(username, refresh, jwt.getRefreshTtlDays());
+        if (directory instanceof AccountAdmin) {
+            // 记录最近登录时间（辅助信息，失败不影响登录）
+            ((AccountAdmin) directory).touchLogin(username);
+        }
         audit.record(username, "AUTH_LOGIN", "登录成功 password=" + maskPassword(password), "success");
         return new TokenPair(access, refresh, accessTtlMs());
     }

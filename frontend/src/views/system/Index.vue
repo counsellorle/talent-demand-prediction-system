@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  queryAuditLogs, exportAuditLogs, queryRoles, queryUsers, type AuditLog, type UserView
+  queryAuditLogs, exportAuditLogs, queryRoles, queryAccounts, createAccount, updateAccount, deleteAccount,
+  type AuditLog, type AccountRecord
 } from '@/api/system'
 import { getAccessRoles, getAuthUsername } from '@/api/client'
 import PageHeader from '@/components/PageHeader.vue'
@@ -34,7 +35,7 @@ const ROLE_META: Record<string, { label: string; duty: string }> = {
 
 const activeTab = ref(isAuditor.value ? 'audit' : isSystemAdmin.value ? 'users' : canManageRoles.value ? 'roles' : 'info')
 const logs = ref<AuditLog[]>([])
-const users = ref<UserView[]>([])
+const users = ref<AccountRecord[]>([])
 const roleList = ref<string[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -60,10 +61,108 @@ async function loadLogs(): Promise<void> {
 
 async function loadUsers(): Promise<void> {
   try {
-    users.value = await queryUsers()
+    users.value = await queryAccounts()
   } catch (e) {
     users.value = []
     error.value = e instanceof Error ? e.message : '账号列表加载失败'
+  }
+}
+
+/* ---------------- 账号维护（M9）：新增 / 改角色 / 重置口令 / 启停 / 删除 ---------------- */
+const accountVisible = ref(false)
+const accountSaving = ref(false)
+const editingAccount = ref<AccountRecord | null>(null)
+const accountForm = ref({
+  username: '',
+  password: '',
+  role: 'TEACHER',
+  status: 'ENABLED',
+  remark: ''
+})
+
+const ROLE_OPTIONS = Object.entries(ROLE_META).map(([value, meta]) => ({ value, label: meta.label }))
+
+function openCreateAccount(): void {
+  editingAccount.value = null
+  accountForm.value = { username: '', password: '', role: 'TEACHER', status: 'ENABLED', remark: '' }
+  accountVisible.value = true
+}
+
+function openEditAccount(row: AccountRecord): void {
+  editingAccount.value = row
+  accountForm.value = {
+    username: row.username,
+    password: '',
+    role: row.role,
+    status: row.status,
+    remark: row.remark ?? ''
+  }
+  accountVisible.value = true
+}
+
+async function saveAccount(): Promise<void> {
+  const f = accountForm.value
+  if (!editingAccount.value) {
+    if (!f.username.trim()) { ElMessage.warning('请填写账号'); return }
+    if (f.password.length < 8) { ElMessage.warning('口令至少 8 位，且需包含字母与数字'); return }
+  }
+  if (f.password && f.password.length < 8) {
+    ElMessage.warning('口令至少 8 位，且需包含字母与数字')
+    return
+  }
+  accountSaving.value = true
+  try {
+    if (editingAccount.value) {
+      await updateAccount(editingAccount.value.id, {
+        role: f.role,
+        status: f.status,
+        remark: f.remark,
+        ...(f.password ? { password: f.password } : {})
+      })
+      ElMessage.success('账号已更新')
+    } else {
+      await createAccount({
+        username: f.username.trim(),
+        password: f.password,
+        role: f.role,
+        remark: f.remark
+      })
+      ElMessage.success('账号已创建，可用新口令登录')
+    }
+    accountVisible.value = false
+    await loadUsers()
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '保存失败')
+  } finally {
+    accountSaving.value = false
+  }
+}
+
+async function removeAccount(row: AccountRecord): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `确认删除账号「${row.username}」？删除后该账号立即无法登录，操作不可恢复。`,
+      '删除账号', { type: 'warning', confirmButtonText: '删除' })
+  } catch {
+    return
+  }
+  try {
+    await deleteAccount(row.id)
+    ElMessage.success('账号已删除')
+    await loadUsers()
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '删除失败')
+  }
+}
+
+async function toggleStatus(row: AccountRecord): Promise<void> {
+  const next = row.status === 'ENABLED' ? 'DISABLED' : 'ENABLED'
+  try {
+    await updateAccount(row.id, { status: next })
+    ElMessage.success(next === 'ENABLED' ? '已启用' : '已停用')
+    await loadUsers()
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '状态修改失败')
   }
 }
 
@@ -124,6 +223,9 @@ onMounted(load)
         <el-button :loading="loading" @click="load">
           <AppIcon name="refresh" :size="14" style="margin-right: 4px" />刷新
         </el-button>
+        <el-button v-if="isSystemAdmin" type="primary" @click="openCreateAccount">
+          <AppIcon name="plus" :size="14" style="margin-right: 4px" />新增账号
+        </el-button>
         <el-button v-if="canReadAudit" :loading="exporting" @click="doExport">
           <AppIcon name="download" :size="14" style="margin-right: 4px" />导出审计日志
         </el-button>
@@ -160,11 +262,30 @@ onMounted(load)
                 <el-table-column label="角色编码" width="190">
                   <template #default="{ row }"><span class="mono muted">{{ row.role ?? '—' }}</span></template>
                 </el-table-column>
-                <el-table-column label="状态" width="100">
+                <el-table-column label="状态" width="96">
                   <template #default="{ row }">
                     <el-tag size="small" :type="isEnabled(row.status) ? 'success' : 'info'" effect="plain">
-                      {{ isEnabled(row.status) ? '启用' : row.status }}
+                      {{ isEnabled(row.status) ? '启用' : '停用' }}
                     </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="来源" width="76">
+                  <template #default="{ row }">
+                    <span class="muted">{{ row.source === 'ENV' ? '环境变量' : '页面创建' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="最近登录" width="150">
+                  <template #default="{ row }">
+                    <span class="muted">{{ row.lastLoginAt ?? '—' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="isSystemAdmin" label="操作" width="150" fixed="right">
+                  <template #default="{ row }">
+                    <el-button link type="primary" size="small" @click="openEditAccount(row)">编辑</el-button>
+                    <el-button link size="small" @click="toggleStatus(row)">
+                      {{ isEnabled(row.status) ? '停用' : '启用' }}
+                    </el-button>
+                    <el-button link type="danger" size="small" @click="removeAccount(row)">删除</el-button>
                   </template>
                 </el-table-column>
                 <template #empty>
@@ -227,10 +348,46 @@ onMounted(load)
         </el-tabs>
       </SectionCard>
     </template>
+
+    <el-dialog v-model="accountVisible" :title="editingAccount ? '编辑账号' : '新增账号'" width="520px">
+      <el-form label-width="88px">
+        <el-form-item label="账号" required>
+          <el-input v-model="accountForm.username" :disabled="!!editingAccount"
+                    placeholder="3~32 位，字母开头，可含数字/下划线/中划线" />
+        </el-form-item>
+        <el-form-item :label="editingAccount ? '重置口令' : '口令'" :required="!editingAccount">
+          <el-input v-model="accountForm.password" type="password" show-password
+                    :placeholder="editingAccount ? '留空表示不修改口令' : '至少 8 位，含字母与数字'" />
+        </el-form-item>
+        <el-form-item label="角色" required>
+          <el-select v-model="accountForm.role" style="width: 100%">
+            <el-option v-for="r in ROLE_OPTIONS" :key="r.value" :value="r.value" :label="r.label" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="editingAccount" label="状态">
+          <el-radio-group v-model="accountForm.status">
+            <el-radio value="ENABLED">启用</el-radio>
+            <el-radio value="DISABLED">停用</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="accountForm.remark" type="textarea" :rows="2" placeholder="用途说明，如：2027 级课程维护" />
+        </el-form-item>
+      </el-form>
+      <p class="dialog-note">
+        三员分立：不能删除自己、不能停用或降级最后一个系统管理员；所有账号变更都会写审计日志。
+      </p>
+      <template #footer>
+        <el-button @click="accountVisible = false">取消</el-button>
+        <el-button type="primary" :loading="accountSaving" @click="saveAccount">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
+.muted { color: var(--text-3); font-size: 11.5px; }
+.dialog-note { margin: 4px 0 0; font-size: 11px; color: var(--text-3); line-height: 1.7; }
 .page { max-width: 1500px; }
 .alert { margin-bottom: 14px; }
 .empty { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 60px 0; }

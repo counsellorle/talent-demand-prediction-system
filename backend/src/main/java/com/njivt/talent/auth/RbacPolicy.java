@@ -30,7 +30,8 @@ public class RbacPolicy {
         // 系统管理员：用户/角色维护、参数、调度、备份；不审批业务数据、不审批权限
         rolePermissions.put(Role.SYSTEM_ADMIN, EnumSet.of(
                 Permission.USER_MANAGE, Permission.SYSTEM_CONFIG,
-                Permission.TASK_SCHEDULE, Permission.BACKUP_RESTORE));
+                Permission.TASK_SCHEDULE, Permission.BACKUP_RESTORE,
+                Permission.AI_CONFIG, Permission.AI_USAGE_VIEW));
         roleDefaultScope.put(Role.SYSTEM_ADMIN, DataScope.SYSTEM_CONFIG);
 
         // 安全管理员：权限分配审批、安全/口令策略、审计策略；业务数据只读
@@ -56,11 +57,12 @@ public class RbacPolicy {
                 Permission.RESOURCE_DOWNLOAD, Permission.COURSE_UPDATE_SUBMIT));
         roleDefaultScope.put(Role.TEACHER, DataScope.OWN_UNIT);
 
-        // 数据分析员：采集配置、质量管理、标签校正、报告编制
+        // 数据分析员：采集配置、质量管理、标签校正、报告编制；可查看大模型用量（只读，不配密钥）
         rolePermissions.put(Role.DATA_ANALYST, EnumSet.of(
                 Permission.COLLECTION_CONFIG, Permission.QUALITY_MANAGE,
                 Permission.TAG_CORRECT, Permission.REPORT_COMPILE,
-                Permission.ANALYSIS_VIEW, Permission.PREDICTION_VIEW));
+                Permission.ANALYSIS_VIEW, Permission.PREDICTION_VIEW,
+                Permission.AI_USAGE_VIEW));
         roleDefaultScope.put(Role.DATA_ANALYST, DataScope.AUTHORIZED_RAW);
 
         // 功能 → 数据范围精确映射

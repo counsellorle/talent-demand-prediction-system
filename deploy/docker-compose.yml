@@ -121,12 +121,18 @@ services:
       REPORT_FONT_PATH: ${REPORT_FONT_PATH:-/opt/talent/fonts/simhei.ttf}
       # 报告产物目录：挂载到宿主机，容器重建后已生成报告仍可下载
       REPORT_OUTPUT_DIR: /opt/talent/reports
+      # 上传导入：目录、单文件大小与行数上限（超限显式拒绝）
+      IMPORT_DIR: /opt/talent/uploads
+      IMPORT_MAX_FILE_BYTES: ${IMPORT_MAX_FILE_BYTES:-20971520}
+      IMPORT_MAX_ROWS: ${IMPORT_MAX_ROWS:-50000}
       TZ: Asia/Shanghai
     ports:
       - "8080:8080"
     volumes:
       - /opt/talent/fonts:/opt/talent/fonts:ro
       - /opt/talent/reports:/opt/talent/reports
+      # 上传导入目录（可写）：用户上传的 CSV/XLSX 落在这里
+      - /opt/talent/uploads:/opt/talent/uploads
       # 采集数据集目录（Excel/CSV 放入即被任务读取；只读挂载避免容器改写原始数据）
       - /opt/talent/data:/opt/talent/data:ro
     depends_on:

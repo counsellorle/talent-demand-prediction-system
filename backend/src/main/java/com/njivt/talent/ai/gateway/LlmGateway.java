@@ -1,5 +1,7 @@
 package com.njivt.talent.ai.gateway;
 
+import com.njivt.talent.ai.settings.AiRuntimeConfig;
+
 /**
  * 大模型网关抽象（ADR-03 纯大模型网关）。
  * 统一屏蔽国产/主流模型差异；业务只依赖此接口，不感知具体模型厂商。
@@ -14,6 +16,23 @@ public interface LlmGateway {
      * @throws AiGatewayException 网关不可达、超时或非 2xx
      */
     String generate(String prompt);
+
+    /**
+     * 文本生成并标注业务场景（M9）：场景用于把 token 用量归类到
+     * 预测 / 报告 / 测试等来源，便于回答"token 花在哪"。
+     * 默认实现退化为 {@link #generate(String)}，兼容既有测试替身。
+     */
+    default String generate(String prompt, String scene) {
+        return generate(prompt);
+    }
+
+    /**
+     * 用指定配置生成（M9）：连通性测试需要在"设为默认"之前先试一次，
+     * 因此允许显式传入一套运行时配置。
+     */
+    default String generate(String prompt, AiRuntimeConfig cfg, String scene) {
+        return generate(prompt, scene);
+    }
 
     /**
      * 文本向量化：调用网关 embedding 接口。

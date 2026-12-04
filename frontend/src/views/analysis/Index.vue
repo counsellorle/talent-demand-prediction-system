@@ -84,9 +84,16 @@ function reset(): void {
 }
 
 /** 导出当前筛选下的明细（客户端生成，内容与页面一致，不含任何补算字段）。 */
+/** 导出上限：与后端 app.export.max-rows 对齐（默认 5000 行），超限提示缩小筛选范围。 */
+const EXPORT_MAX_ROWS = 5000
+
 function exportCsv(): void {
   if (!rows.value.length) {
     ElMessage.warning('当前无明细可导出')
+    return
+  }
+  if (rows.value.length > EXPORT_MAX_ROWS) {
+    ElMessage.warning(`单次最多导出 ${EXPORT_MAX_ROWS.toLocaleString('zh-CN')} 行，当前 ${rows.value.length.toLocaleString('zh-CN')} 行，请先缩小筛选范围`)
     return
   }
   const header = ['岗位名称', '城市', '学历要求', '经验要求', '薪资下限', '薪资上限', '技能要求', '需求日期']
@@ -114,7 +121,9 @@ onMounted(load)
     <PageHeader title="岗位需求与技能分析"
                 subtitle="按城市、学历与岗位关键词下推筛选，呈现需求量、薪资水平与技能结构的真实分布">
       <template #actions>
-        <el-button @click="exportCsv"><AppIcon name="download" :size="14" style="margin-right: 4px" />导出明细</el-button>
+        <el-button @click="exportCsv">
+          <AppIcon name="download" :size="14" style="margin-right: 4px" />导出明细（≤{{ EXPORT_MAX_ROWS }} 行）
+        </el-button>
         <el-button type="primary" @click="router.push('/prediction')">
           <AppIcon name="spark" :size="14" style="margin-right: 4px" />需求预测
         </el-button>

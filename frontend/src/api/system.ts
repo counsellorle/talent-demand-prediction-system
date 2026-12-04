@@ -44,3 +44,44 @@ export async function queryUsers(): Promise<UserView[]> {
   const resp = await http.get<ApiResponse<UserView[]>>('/users')
   return unwrap(resp)
 }
+
+/** M9：账号管理（系统管理员专用）。账号落库后可在页面增删改，无需改 .env 重启。 */
+export interface AccountRecord {
+  id: number
+  username: string
+  role: string
+  roleLabel: string
+  status: 'ENABLED' | 'DISABLED' | string
+  source: 'DB' | 'ENV' | string
+  remark: string | null
+  lastLoginAt: string | null
+  createdAt: string | null
+}
+
+export interface AccountPayload {
+  username?: string
+  password?: string
+  role?: string
+  status?: string
+  remark?: string
+}
+
+export async function queryAccounts(): Promise<AccountRecord[]> {
+  const resp = await http.get<ApiResponse<AccountRecord[]>>('/accounts')
+  return unwrap(resp)
+}
+
+export async function createAccount(payload: AccountPayload): Promise<AccountRecord> {
+  const resp = await http.post<ApiResponse<AccountRecord>>('/accounts', payload)
+  return unwrap(resp)
+}
+
+export async function updateAccount(id: number, payload: AccountPayload): Promise<AccountRecord> {
+  const resp = await http.put<ApiResponse<AccountRecord>>(`/accounts/${id}`, payload)
+  return unwrap(resp)
+}
+
+export async function deleteAccount(id: number): Promise<string> {
+  const resp = await http.delete<ApiResponse<string>>(`/accounts/${id}`)
+  return unwrap(resp)
+}

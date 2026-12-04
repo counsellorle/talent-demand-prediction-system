@@ -14,6 +14,10 @@ public enum Permission {
     BACKUP_RESTORE("备份恢复", true),
     AUDIT_LOG_VIEW("审计日志查看", false),
     AUDIT_EXPORT("审计报表导出", false),
+    /** M9：大模型网关配置（地址/密钥/模型/参数）——属于系统参数，仅系统管理员持有。 */
+    AI_CONFIG("大模型配置", true),
+    /** M9：大模型 token 用量查看（只读）。 */
+    AI_USAGE_VIEW("大模型用量查看", false),
 
     // 业务类
     BUSINESS_DATA_APPROVE("业务数据审批", true),

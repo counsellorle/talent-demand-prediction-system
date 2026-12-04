@@ -118,7 +118,12 @@ public class JdbcCollectionRunner implements CollectionRunner {
             listener.onProgress(40, "归一化并去重（抓取 " + fetched.getRawCount() + " 条）");
 
             if (fetched.getRecords().isEmpty()) {
-                throw new IllegalStateException("数据源未返回可用记录：请检查表头字段，或用 columns 指定列映射");
+                // 把拒绝原因带出来：否则用户只看到"没有可用记录"，不知道是缺企业名称还是表头没识别
+                java.util.LinkedHashSet<String> reasons = new java.util.LinkedHashSet<>(fetched.getRejectReasons());
+                String hint = reasons.isEmpty() ? "" : "；拒绝原因：" + String.join("、", reasons);
+                throw new IllegalStateException("数据源未返回可用记录（抓取 " + fetched.getRawCount()
+                        + " 条，拒绝 " + fetched.getRejectedCount() + " 条）" + hint
+                        + "。必填列：企业名称、岗位名称；其余列可参考导入模板");
             }
 
             final CollectionRun current = run;

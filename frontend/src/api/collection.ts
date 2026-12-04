@@ -140,3 +140,45 @@ export async function getCollectionSummary(): Promise<CollectionSummary> {
   const resp = await http.get<ApiResponse<CollectionSummary>>('/collection/summary')
   return unwrap(resp)
 }
+
+/** M9 上传导入：限制信息（格式/大小/行数），前端据此提前拦截并提示。 */
+export interface ImportLimits {
+  maxFileBytes: number
+  maxFileMb: number
+  maxRows: number
+  accept: string
+  dir: string
+  async: boolean
+}
+
+export interface ImportResult {
+  collectionTaskId: number
+  taskName: string
+  fileName: string
+  sizeBytes: number
+  rows: number
+  adapter: string
+  async: boolean
+  taskId?: number
+  pollUrl?: string
+  message: string
+}
+
+export async function getImportLimits(): Promise<ImportLimits> {
+  const resp = await http.get<ApiResponse<ImportLimits>>('/collection/import/limits')
+  return unwrap(resp)
+}
+
+/** 上传 CSV/XLSX 并导入；超限时后端显式拒绝，错误信息里带具体数值。 */
+export async function uploadDataset(file: File, onProgress?: (percent: number) => void): Promise<ImportResult> {
+  const form = new FormData()
+  form.append('file', file)
+  const resp = await http.post<ApiResponse<ImportResult>>('/collection/import', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 180000,
+    onUploadProgress: e => {
+      if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100))
+    }
+  })
+  return unwrap(resp)
+}

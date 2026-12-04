@@ -10,6 +10,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/adjustment', name: 'adjustment', component: () => import('@/views/adjustment/Index.vue'), meta: { title: '专业调整建议' } },
   { path: '/curriculum', name: 'curriculum', component: () => import('@/views/curriculum/Index.vue'), meta: { title: '课程体系与知识点' } },
   { path: '/collection', name: 'collection', component: () => import('@/views/collection/Index.vue'), meta: { title: '数据导入与分析' } },
+  { path: '/ai', name: 'ai', component: () => import('@/views/ai/Index.vue'), meta: { title: 'AI 大模型' } },
   { path: '/report', name: 'report', component: () => import('@/views/report/Index.vue'), meta: { title: '报告与成果' } },
   { path: '/system', name: 'system', component: () => import('@/views/system/Index.vue'), meta: { title: '系统管理' } },
   /* 预测看板：能力保留，从"岗位需求与技能分析"进入 */

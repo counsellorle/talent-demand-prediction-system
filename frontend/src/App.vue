@@ -28,6 +28,7 @@ const NAV = [
     items: [
       { path: '/curriculum', label: '课程体系与知识点', icon: 'book' },
       { path: '/collection', label: '数据导入与分析', icon: 'import' },
+      { path: '/ai', label: 'AI 大模型', icon: 'spark' },
       { path: '/report', label: '报告与成果', icon: 'report' },
       { path: '/system', label: '系统管理', icon: 'system' }
     ]

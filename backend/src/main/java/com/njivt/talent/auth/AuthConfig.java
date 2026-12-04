@@ -71,11 +71,31 @@ public class AuthConfig {
         return reg;
     }
 
-    /** 用户凭证目录：来自 app.auth.accounts（环境变量 AUTH_ACCOUNTS），口令 SHA-256，不入库明文。 */
+    /**
+     * 用户凭证目录：有 JdbcTemplate（APP_PERSISTENCE=jdbc）时用库表 sys_account，支持页面增删改；
+     * 否则用内存目录（测试/联调），账号来自 app.auth.accounts，同样支持会话内增删改。
+     * 口令一律 SHA-256 摘要比对，明文不落库。
+     */
     @Bean
     public AuthService.UserDirectory userDirectory(
-            @Value("${app.auth.accounts:}") String accountsConfig) {
+            @Value("${app.auth.accounts:}") String accountsConfig,
+            ObjectProvider<org.springframework.jdbc.core.JdbcTemplate> jdbcProvider) {
+        org.springframework.jdbc.core.JdbcTemplate jdbc = jdbcProvider.getIfAvailable();
+        if (jdbc != null) {
+            return new JdbcUserDirectory(jdbc, accountsConfig);
+        }
         return new ConfigurableUserDirectory(accountsConfig);
+    }
+
+    /** 账号维护能力：与上面的目录是同一个实例，避免"能读到的账号列表"和"能改的账号列表"不一致。 */
+    @Bean
+    public AccountAdmin accountAdmin(AuthService.UserDirectory directory) {
+        if (directory instanceof AccountAdmin) {
+            return (AccountAdmin) directory;
+        }
+        throw new com.njivt.talent.common.exception.BusinessException(
+                com.njivt.talent.common.exception.ErrorCode.CONFIG_ERROR,
+                "用户目录未实现账号维护能力，无法启用账号管理接口");
     }
 
     @Bean

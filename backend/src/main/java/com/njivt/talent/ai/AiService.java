@@ -48,7 +48,8 @@ public class AiService {
     public JsonNode generateStructured(String templateName, String version,
                                        Map<String, Object> variables, String... requiredFields) {
         String prompt = prompts.render(templateName, version, variables);
-        String raw = gateway.generate(prompt);
+        // 场景取模板名：token 用量可按"哪个提示词模板"归集，便于定位花费来源
+        String raw = gateway.generate(prompt, templateName);
         return validator.validate(raw, requiredFields);
     }
 
@@ -59,7 +60,7 @@ public class AiService {
                                             Map<String, Object> variables,
                                             String arrayField, String... elementFields) {
         String prompt = prompts.render(templateName, version, variables);
-        String raw = gateway.generate(prompt);
+        String raw = gateway.generate(prompt, templateName);
         return validator.validateArrayField(raw, arrayField, elementFields);
     }
 

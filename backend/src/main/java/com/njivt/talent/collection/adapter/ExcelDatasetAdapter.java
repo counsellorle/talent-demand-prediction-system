@@ -102,7 +102,7 @@ public class ExcelDatasetAdapter implements CollectionSourceAdapter {
                 if (record.isUsable()) {
                     result.add(record);
                 } else {
-                    result.reject();
+                    result.reject(record.rejectReason());
                     result.warn("第 " + (r + 1) + " 行被拒绝：" + record.rejectReason());
                 }
             }

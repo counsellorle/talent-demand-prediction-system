@@ -3,8 +3,9 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   listCollectionTasks, getCollectionSummary, runCollectionTask, getAsyncTask, listCollectionRuns,
-  createCollectionTask,
-  type CollectionTask, type CollectionSummary, type CollectionRun, type AsyncTaskView
+  createCollectionTask, getImportLimits, uploadDataset,
+  type CollectionTask, type CollectionSummary, type CollectionRun, type AsyncTaskView,
+  type ImportLimits, type ImportResult
 } from '@/api/collection'
 import { queryDemandInsight, type DemandRow } from '@/api/overview'
 import PageHeader from '@/components/PageHeader.vue'
@@ -34,6 +35,16 @@ const historyVisible = ref(false)
 const historyTask = ref<CollectionTask | null>(null)
 const historyRuns = ref<CollectionRun[]>([])
 const historyLoading = ref(false)
+
+/* ---------------- 上传导入（M9）：真正的文件上传入口 + 大小/行数硬限制 ---------------- */
+const importVisible = ref(false)
+const importLimits = ref<ImportLimits | null>(null)
+const importFile = ref<File | null>(null)
+const importProgress = ref(0)
+const importing = ref(false)
+const importResult = ref<ImportResult | null>(null)
+const importPollText = ref('')
+let importTimer: ReturnType<typeof setInterval> | null = null
 
 const createVisible = ref(false)
 const creating = ref(false)
@@ -208,13 +219,128 @@ async function submitCreate(): Promise<void> {
   }
 }
 
+async function openImport(): Promise<void> {
+  importVisible.value = true
+  importResult.value = null
+  importFile.value = null
+  importProgress.value = 0
+  importPollText.value = ''
+  if (!importLimits.value) {
+    try {
+      importLimits.value = await getImportLimits()
+    } catch (e) {
+      ElMessage.error(e instanceof Error ? e.message : '上传限制读取失败')
+    }
+  }
+}
+
+/** 前端先拦一道：格式与大小不合规时直接提示，不必等传完才报错。 */
+function onFileChange(file: { raw?: File }): void {
+  const raw = file.raw
+  if (!raw) return
+  const name = raw.name.toLowerCase()
+  if (!name.endsWith('.csv') && !name.endsWith('.xlsx')) {
+    ElMessage.warning('仅支持 .csv 与 .xlsx（.xls 请另存为 .xlsx）')
+    importFile.value = null
+    return
+  }
+  const limits = importLimits.value
+  if (limits && raw.size > limits.maxFileBytes) {
+    ElMessage.error(`文件 ${(raw.size / 1048576).toFixed(1)}MB，超过上限 ${limits.maxFileMb}MB`)
+    importFile.value = null
+    return
+  }
+  importFile.value = raw
+}
+
+/** 下载导入模板：必填两列（企业名称/岗位名称）+ 常用可选列，避免"传上去一条都进不了库"。 */
+function downloadTemplate(): void {
+  const header = ['企业名称', '岗位名称', '城市', '学历要求', '经验要求', '月薪下限', '月薪上限', '招聘人数', '需求日期', '技能要求', '岗位描述']
+  const sample = ['示例科技有限公司', 'Java 开发工程师', '南京', '本科', '3-5年', '12000', '18000', '2', '2026-12-01', 'Java;MySQL;Spring Boot', '负责后端服务开发与维护']
+  const csv = [header, sample]
+    .map(cols => cols.map(c => `"${String(c).replace(/"/g, '""')}"`).join(','))
+    .join('\r\n')
+  const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = '人才需求导入模板.csv'
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+function stopImportPolling(): void {
+  if (importTimer) {
+    clearInterval(importTimer)
+    importTimer = null
+  }
+}
+
+async function pollImport(taskId: number): Promise<void> {
+  try {
+    const t = await getAsyncTask(taskId)
+    importProgress.value = t.progress
+    importPollText.value = t.status === 'DONE' ? '导入完成，已刷新入库统计'
+      : t.status === 'FAILED' ? '导入失败'
+        : `入库执行中（${t.progress}%）`
+    if (t.status === 'DONE' || t.status === 'FAILED' || t.status === 'DEAD_LETTER') {
+      stopImportPolling()
+      importing.value = false
+      if (t.status === 'DONE') {
+        ElMessage.success('导入完成，数据已入库')
+      } else {
+        ElMessage.error(`导入失败：${t.errorContext || '未知原因'}`)
+      }
+      await load()
+    }
+  } catch (e) {
+    stopImportPolling()
+    importing.value = false
+    ElMessage.error(e instanceof Error ? e.message : '进度查询失败')
+  }
+}
+
+async function submitImport(): Promise<void> {
+  if (!importFile.value) {
+    ElMessage.warning('请先选择 CSV 或 XLSX 文件')
+    return
+  }
+  importing.value = true
+  importProgress.value = 0
+  importPollText.value = '正在上传'
+  importResult.value = null
+  try {
+    const res = await uploadDataset(importFile.value, p => {
+      importProgress.value = p
+      importPollText.value = p < 100 ? `上传中 ${p}%` : '上传完成，正在校验与入库'
+    })
+    importResult.value = res
+    if (res.async && res.taskId) {
+      importPollText.value = '已提交异步入库，等待执行'
+      stopImportPolling()
+      importTimer = setInterval(() => pollImport(res.taskId as number), 1500)
+      await pollImport(res.taskId)
+    } else {
+      importing.value = false
+      ElMessage.success(res.message)
+    }
+    await load()
+  } catch (e) {
+    importing.value = false
+    ElMessage.error(e instanceof Error ? e.message : '导入失败')
+  }
+}
+
 function adapterOf(row: CollectionTask): string {
   const m = (row.sourceConfig ?? '').match(/"adapter"\s*:\s*"([A-Z_]+)"/)
   return m ? (ADAPTER_LABEL[m[1]] ?? m[1]) : '—'
 }
 
 onMounted(load)
-onBeforeUnmount(stopPolling)
+onBeforeUnmount(() => {
+  stopPolling()
+  stopImportPolling()
+})
 </script>
 
 <template>
@@ -224,8 +350,11 @@ onBeforeUnmount(stopPolling)
       <template #actions>
         <el-checkbox v-model="predictAfter" label="采集后运行预测" size="default" />
         <el-button @click="load"><AppIcon name="refresh" :size="14" style="margin-right: 4px" />刷新</el-button>
-        <el-button type="primary" @click="createVisible = true">
+        <el-button @click="createVisible = true">
           <AppIcon name="plus" :size="14" style="margin-right: 4px" />新建采集任务
+        </el-button>
+        <el-button type="primary" @click="openImport">
+          <AppIcon name="download" :size="14" style="margin-right: 4px" />导入数据
         </el-button>
       </template>
     </PageHeader>
@@ -410,11 +539,75 @@ onBeforeUnmount(stopPolling)
         <el-button type="primary" :loading="creating" @click="submitCreate">创建任务</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="importVisible" title="导入数据（上传 CSV / XLSX）" width="600px">
+      <el-alert type="info" :closable="false" show-icon class="imp-tip"
+                :title="importLimits
+                  ? `单个文件不超过 ${importLimits.maxFileMb}MB、数据行数不超过 ${importLimits.maxRows.toLocaleString('zh-CN')} 行；仅支持 .csv / .xlsx`
+                  : '正在读取上传限制…'" />
+      <div class="imp-tools">
+        <span class="imp-hint">必填列：企业名称、岗位名称；缺失的行会被拒绝并在结果中说明原因</span>
+        <el-button link type="primary" size="small" @click="downloadTemplate">
+          <AppIcon name="download" :size="13" style="margin-right: 3px" />下载导入模板
+        </el-button>
+      </div>
+      <el-upload
+        drag
+        :auto-upload="false"
+        :show-file-list="true"
+        :limit="1"
+        accept=".csv,.xlsx"
+        :on-change="onFileChange"
+        :on-exceed="() => ElMessage.warning('一次只能导入一个文件')"
+        class="imp-upload">
+        <div class="imp-drop">
+          <AppIcon name="download" :size="26" />
+          <div class="imp-title">把 CSV / XLSX 拖到这里，或点击选择</div>
+          <div class="imp-sub">入库前会做字段映射、幂等去重与质量评分；超限文件会被拒绝并说明原因</div>
+        </div>
+      </el-upload>
+
+      <div v-if="importing || importPollText" class="imp-progress">
+        <el-progress :percentage="importProgress" :status="importPollText.includes('失败') ? 'exception' : undefined" />
+        <p class="imp-status">{{ importPollText }}</p>
+      </div>
+
+      <div v-if="importResult" class="imp-result">
+        <div class="imp-line"><span>文件</span><b>{{ importResult.fileName }}</b></div>
+        <div class="imp-line"><span>大小</span><b>{{ (importResult.sizeBytes / 1024).toFixed(0) }} KB</b></div>
+        <div class="imp-line"><span>数据行</span><b>{{ importResult.rows.toLocaleString('zh-CN') }} 行</b></div>
+        <div class="imp-line"><span>任务</span><b>#{{ importResult.collectionTaskId }} · {{ importResult.taskName }}</b></div>
+        <p class="imp-status">{{ importResult.message }}</p>
+      </div>
+
+      <template #footer>
+        <el-button @click="importVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="importing" :disabled="!importFile" @click="submitImport">
+          开始导入
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
 .page { max-width: 1500px; }
+.imp-tip { margin-bottom: 12px; }
+.imp-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.imp-hint { font-size: 11.5px; color: var(--text-3); }
+.imp-upload :deep(.el-upload-dragger) { padding: 22px 16px; }
+.imp-drop { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text-3); }
+.imp-title { font-size: 13px; color: var(--text); font-weight: 500; }
+.imp-sub { font-size: 11.5px; color: var(--text-3); line-height: 1.7; }
+.imp-progress { margin-top: 14px; }
+.imp-status { margin: 6px 0 0; font-size: 11.5px; color: var(--text-3); }
+.imp-result {
+  margin-top: 14px; border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px 14px; background: #fafcff; display: flex; flex-direction: column; gap: 7px;
+}
+.imp-line { display: flex; gap: 10px; font-size: 12.5px; }
+.imp-line span { color: var(--text-3); width: 48px; flex-shrink: 0; }
+.imp-line b { color: var(--text); font-weight: 500; word-break: break-all; }
 .alert { margin-bottom: 14px; }
 .progress-alert :deep(.el-alert__content) { width: 100%; }
 .progress-row { display: flex; align-items: center; gap: 14px; font-size: 12.5px; }

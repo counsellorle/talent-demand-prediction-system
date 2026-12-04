@@ -18,6 +18,11 @@ spring:
   jackson:
     time-zone: Asia/Shanghai
     date-format: yyyy-MM-dd HH:mm:ss
+  servlet:
+    multipart:
+      # 数据导入上传：默认 20MB/文件、25MB/请求；真正的业务校验在 DatasetImportService（超限显式拒绝）
+      max-file-size: ${IMPORT_MAX_FILE_SIZE:20MB}
+      max-request-size: ${IMPORT_MAX_REQUEST_SIZE:25MB}
 
 server:
   port: ${SERVER_PORT:8080}
@@ -53,6 +58,15 @@ app:
     # HTTP 数据源主机白名单（逗号分隔）。留空则拒绝所有 HTTP 抓取，仅允许 Excel/CSV 数据集导入。
     allowed-hosts: ${COLLECTION_ALLOWED_HOSTS:}
     http-timeout-ms: ${COLLECTION_HTTP_TIMEOUT_MS:10000}
+  import:
+    # 上传目录：容器内挂载到宿主机 /opt/talent/uploads，避免容器重建后文件丢失
+    dir: ${IMPORT_DIR:/opt/talent/uploads}
+    # 单文件大小与行数上限（超限显式拒绝，不做静默截断）
+    max-file-bytes: ${IMPORT_MAX_FILE_BYTES:20971520}
+    max-rows: ${IMPORT_MAX_ROWS:50000}
+  export:
+    # 明细导出上限：一次最多导出多少行（超出提示缩小筛选范围，避免拖垮浏览器与网关）
+    max-rows: ${EXPORT_MAX_ROWS:5000}
   jwt:
     secret: ${JWT_SECRET:}
     access-token-ttl-hours: ${JWT_ACCESS_TTL_HOURS:2}

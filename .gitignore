@@ -14,6 +14,9 @@ frontend/node_modules/
 # 本地开发环境变量（含真实凭据）
 env.dev.sh
 
+# 本地巡检脚本（依赖本地签发令牌与系统浏览器，不入库）
+frontend/probe.mjs
+
 # M6 部署真实凭据与备份产物（仅提交 .example）
 deploy/.env
 deploy/backup/backup.conf

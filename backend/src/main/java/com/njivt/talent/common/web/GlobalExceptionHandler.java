@@ -48,6 +48,21 @@ public class GlobalExceptionHandler {
                 "请求参数缺失或格式不正确", TraceContext.get());
     }
 
+    /**
+     * 上传超过容器/Spring 限制：显式告知上限，而不是抛 500 "系统内部错误"。
+     * 业务层还有一道按 app.import.max-file-bytes 的校验，两层都做是为了"超限一定看得懂"。
+     */
+    @ExceptionHandler({
+            org.springframework.web.multipart.MaxUploadSizeExceededException.class,
+            org.springframework.web.multipart.MultipartException.class
+    })
+    @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
+    public ApiResponse<Void> handleUploadTooLarge(Exception ex) {
+        log.warn("upload rejected: {}", ex.getMessage());
+        return ApiResponse.fail(ErrorCode.VALIDATION_ERROR.getCode(),
+                "文件超过上传上限（默认 20MB），请拆分后再上传", TraceContext.get());
+    }
+
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public ApiResponse<Void> handleUnexpected(Exception ex) {

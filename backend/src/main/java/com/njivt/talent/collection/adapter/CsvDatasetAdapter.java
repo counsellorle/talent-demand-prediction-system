@@ -74,7 +74,7 @@ public class CsvDatasetAdapter implements CollectionSourceAdapter {
                 if (record.isUsable()) {
                     result.add(record);
                 } else {
-                    result.reject();
+                    result.reject(record.rejectReason());
                     result.warn("第 " + lineNo + " 行被拒绝：" + record.rejectReason());
                 }
                 if (result.getRecords().size() >= limit) {

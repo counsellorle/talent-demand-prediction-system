@@ -1,43 +1,40 @@
 package com.njivt.talent.auth;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HashMap;
+import com.njivt.talent.common.exception.BusinessException;
+import com.njivt.talent.common.exception.ErrorCode;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * M6 / T-053：可配置用户凭证目录。
- * - 账号来自配置 app.auth.accounts（格式 username:sha256(password):ROLE，逗号分隔）；
- * - 口令以 SHA-256 摘要比对，明文不入库；
- * - 无配置时拒绝所有登录（失败显式，不提供默认弱口令）。
+ * M6 / T-053：可配置用户凭证目录（内存实现）。
  *
- * 配置示例（来自环境变量 AUTH_ACCOUNTS，禁止硬编码真实口令）：
- *   sysadmin:<sha256>:SYSTEM_ADMIN,teacher01:<sha256>:TEACHER
+ * <p>账号来自配置 app.auth.accounts（格式 username:sha256(password):ROLE，逗号分隔）；
+ * 口令以 SHA-256 摘要比对，明文不入库；无配置时拒绝所有登录（失败显式，不提供默认弱口令）。</p>
+ *
+ * <p>M9：同时实现 {@link AccountAdmin}，让没有数据库的联调/测试环境也能走通
+ * "新增账号 → 用新账号登录"的完整链路；进程重启后回到配置基线（符合"内存模式不持久"的既定语义）。</p>
  */
-public class ConfigurableUserDirectory implements AuthService.UserDirectory {
+public class ConfigurableUserDirectory implements AuthService.UserDirectory, AccountAdmin {
 
-    private final Map<String, Account> accounts = new HashMap<>();
+    private final Map<String, Account> accounts = new LinkedHashMap<String, Account>();
+    private long sequence = 0;
 
     public ConfigurableUserDirectory(String accountsConfig) {
         if (accountsConfig == null || accountsConfig.trim().isEmpty()) return;
-        for (String item : accountsConfig.split(",")) {
-            String[] parts = item.trim().split(":");
-            if (parts.length != 3) continue;
-            String username = parts[0].trim();
-            String pwdHash = parts[1].trim();
-            Role role;
-            try { role = Role.parse(parts[2]); }
-            catch (IllegalArgumentException e) { continue; }
-            if (!username.isEmpty() && !pwdHash.isEmpty()) {
-                accounts.put(username, new Account(pwdHash, role));
-            }
+        for (Map.Entry<String, String[]> e : JdbcUserDirectory.parseSeed(accountsConfig).entrySet()) {
+            accounts.put(e.getKey(), new Account(++sequence, e.getKey(), e.getValue()[0],
+                    AccountRules.parseRole(e.getValue()[1]), AccountRules.STATUS_ENABLED, "ENV", null));
         }
     }
 
     @Override
     public boolean verify(String username, String password) {
         Account a = accounts.get(username);
-        return a != null && constantTimeEquals(a.passwordHash, sha256(password == null ? "" : password));
+        if (a == null || !AccountRules.STATUS_ENABLED.equals(a.status)) return false;
+        return AccountRules.matches(a.passwordHash, password);
     }
 
     @Override
@@ -48,43 +45,122 @@ public class ConfigurableUserDirectory implements AuthService.UserDirectory {
 
     /** 账号清单（脱敏）：只返回用户名与角色，不返回口令摘要。 */
     @Override
-    public java.util.List<AuthService.AccountView> listAccounts() {
-        java.util.List<AuthService.AccountView> out = new java.util.ArrayList<AuthService.AccountView>();
-        java.util.List<String> names = new java.util.ArrayList<String>(accounts.keySet());
-        java.util.Collections.sort(names);
-        for (String name : names) {
-            Account a = accounts.get(name);
-            out.add(new AuthService.AccountView(name, a.role, "ENABLED"));
+    public List<AuthService.AccountView> listAccounts() {
+        List<AuthService.AccountView> out = new ArrayList<AuthService.AccountView>();
+        for (Account a : accounts.values()) {
+            out.add(new AuthService.AccountView(a.username, a.role, a.status));
         }
         return out;
     }
 
+    // ------------------------------------------------------------------ 管理（内存）
+
+    @Override
+    public List<AccountRecord> list() {
+        List<AccountRecord> out = new ArrayList<AccountRecord>();
+        for (Account a : accounts.values()) {
+            out.add(toRecord(a));
+        }
+        return out;
+    }
+
+    @Override
+    public synchronized AccountRecord create(String username, String password, String role, String remark) {
+        String name = AccountRules.normalizeUsername(username);
+        AccountRules.requireStrongPassword(password);
+        Role parsed = AccountRules.parseRole(role);
+        if (accounts.containsKey(name)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "账号已存在: " + name);
+        }
+        Account a = new Account(++sequence, name, AccountRules.sha256(password), parsed,
+                AccountRules.STATUS_ENABLED, "DB", remark);
+        accounts.put(name, a);
+        return toRecord(a);
+    }
+
+    @Override
+    public synchronized AccountRecord update(Long id, String role, String status, String password,
+                                             String remark, String actor) {
+        Account a = byId(id);
+        String nextRole = role == null ? a.role.name() : AccountRules.parseRole(role).name();
+        String nextStatus = status == null ? a.status : AccountRules.normalizeStatus(status);
+        boolean disabling = AccountRules.STATUS_DISABLED.equals(nextStatus);
+        if (!nextRole.equals(a.role.name()) || disabling) {
+            AccountRules.assertNotLastSystemAdmin(a.username, a.role.name(), nextRole,
+                    disabling, countEnabledAdmins(), actor);
+        }
+        if (disabling && actor != null && actor.equalsIgnoreCase(a.username)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "不能停用自己的账号: " + actor);
+        }
+        if (password != null && !password.isEmpty()) {
+            AccountRules.requireStrongPassword(password);
+            a.passwordHash = AccountRules.sha256(password);
+        }
+        a.role = AccountRules.parseRole(nextRole);
+        a.status = nextStatus;
+        if (remark != null) a.remark = remark;
+        return toRecord(a);
+    }
+
+    @Override
+    public synchronized void delete(Long id, String actor) {
+        Account a = byId(id);
+        if (actor != null && actor.equalsIgnoreCase(a.username)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "不能删除自己的账号: " + actor);
+        }
+        AccountRules.assertNotLastSystemAdmin(a.username, a.role.name(), null, true,
+                countEnabledAdmins(), actor);
+        accounts.remove(a.username);
+    }
+
+    private int countEnabledAdmins() {
+        int n = 0;
+        for (Account a : accounts.values()) {
+            if (a.role == Role.SYSTEM_ADMIN && AccountRules.STATUS_ENABLED.equals(a.status)) n++;
+        }
+        return n;
+    }
+
+    private Account byId(Long id) {
+        for (Account a : accounts.values()) {
+            if (id != null && a.id == id) return a;
+        }
+        throw new BusinessException(ErrorCode.NOT_FOUND, "账号不存在: " + id);
+    }
+
+    private AccountRecord toRecord(Account a) {
+        return new AccountRecord(a.id, a.username, a.role.name(), a.role.getLabel(),
+                a.status, a.source, a.remark, null, null);
+    }
+
     /** 供冒烟/联调生成摘要：echo -n 口令 | sha256sum。 */
     public static String sha256(String value) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
-            for (byte b : digest) sb.append(String.format("%02x", b & 0xff));
-            return sb.toString();
-        } catch (Exception e) {
-            throw new IllegalStateException("SHA-256 不可用", e);
-        }
+        return AccountRules.sha256(value);
     }
 
-    private static boolean constantTimeEquals(String a, String b) {
-        if (a == null || b == null || a.length() != b.length()) return false;
-        int diff = 0;
-        for (int i = 0; i < a.length(); i++) diff |= a.charAt(i) ^ b.charAt(i);
-        return diff == 0;
+    /** 只读快照，便于排查（不含摘要）。 */
+    public List<String> usernames() {
+        return new ArrayList<String>(accounts.keySet());
     }
 
-    private static class Account {
-        final String passwordHash;
-        final Role role;
-        Account(String passwordHash, Role role) {
+    private static final class Account {
+        final long id;
+        final String username;
+        String passwordHash;
+        Role role;
+        String status;
+        final String source;
+        String remark;
+
+        Account(long id, String username, String passwordHash, Role role,
+                String status, String source, String remark) {
+            this.id = id;
+            this.username = username;
             this.passwordHash = passwordHash;
             this.role = role;
+            this.status = status;
+            this.source = source;
+            this.remark = remark;
         }
     }
 }

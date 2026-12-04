@@ -1,17 +1,19 @@
 import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router'
 import { getAccessToken } from '@/api/client'
 
-/** 页面路由骨架，对应 spec.md SCN 与 tasks.md 各业务域 */
+/** 页面路由骨架，与原型 7 个模块一一对应；预测页作为分析页的深入入口保留，不占导航。 */
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/dashboard' },
   { path: '/login', name: 'login', component: () => import('@/views/login/Index.vue'), meta: { title: '登录', public: true } },
-  { path: '/dashboard', name: 'dashboard', component: () => import('@/views/dashboard/Index.vue'), meta: { title: '工作台' } },
-  { path: '/collection', name: 'collection', component: () => import('@/views/collection/Index.vue'), meta: { title: '数据采集' } },
-  { path: '/analysis', name: 'analysis', component: () => import('@/views/analysis/Index.vue'), meta: { title: '多维分析' } },
-  { path: '/prediction', name: 'prediction', component: () => import('@/views/prediction/Index.vue'), meta: { title: '预测看板' } },
-  { path: '/curriculum', name: 'curriculum', component: () => import('@/views/curriculum/Index.vue'), meta: { title: '课程体系' } },
-  { path: '/report', name: 'report', component: () => import('@/views/report/Index.vue'), meta: { title: '报告中心' } },
-  { path: '/system', name: 'system', component: () => import('@/views/system/Index.vue'), meta: { title: '系统管理' } }
+  { path: '/dashboard', name: 'dashboard', component: () => import('@/views/dashboard/Index.vue'), meta: { title: '产业数据库概览' } },
+  { path: '/analysis', name: 'analysis', component: () => import('@/views/analysis/Index.vue'), meta: { title: '岗位需求与技能分析' } },
+  { path: '/adjustment', name: 'adjustment', component: () => import('@/views/adjustment/Index.vue'), meta: { title: '专业调整建议' } },
+  { path: '/curriculum', name: 'curriculum', component: () => import('@/views/curriculum/Index.vue'), meta: { title: '课程体系与知识点' } },
+  { path: '/collection', name: 'collection', component: () => import('@/views/collection/Index.vue'), meta: { title: '数据导入与分析' } },
+  { path: '/report', name: 'report', component: () => import('@/views/report/Index.vue'), meta: { title: '报告与成果' } },
+  { path: '/system', name: 'system', component: () => import('@/views/system/Index.vue'), meta: { title: '系统管理' } },
+  /* 预测看板：能力保留，从"岗位需求与技能分析"进入 */
+  { path: '/prediction', name: 'prediction', component: () => import('@/views/prediction/Index.vue'), meta: { title: '需求预测' } }
 ]
 
 export const router = createRouter({
@@ -26,7 +28,6 @@ export const router = createRouter({
  */
 router.beforeEach((to) => {
   if (to.meta.public) {
-    // 已登录再访问登录页，直接进系统，避免重复登录
     return getAccessToken() ? { path: '/dashboard' } : true
   }
   if (!getAccessToken()) {

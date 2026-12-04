@@ -142,12 +142,30 @@ export async function queryCourseUpdates(): Promise<CourseUpdate[]> {
 export interface Adjustment {
   id: number
   year: number
+  /** V12：变更类型 / 优先级 / 影响专业 / 数据依据（派生建议才有值） */
+  changeType: 'ADD' | 'MODIFY' | 'SUSPEND' | null
+  priority: 'HIGH' | 'MEDIUM' | 'LOW' | null
+  targetMajor: string | null
+  basis: string | null
   suggestion: string
   projectList: string[]
   sourceRefs: string[]
   status: 'DRAFT' | 'CONFIRMED'
+  /** 确认人账号（后端取自令牌 sub） */
+  confirmedBy: string | null
   confirmerId: number | null
   confirmedAt: string | null
+}
+
+/** 派生结果：新增条数、跳过条数（幂等）与明细 */
+export interface DeriveResult {
+  year: number
+  created: number
+  skipped: number
+  skillRecords: number
+  knowledgePoints: number
+  items: Adjustment[]
+  note?: string
 }
 
 /** 年度检查结果（缺口显式） */
@@ -179,8 +197,19 @@ export async function queryAnnualCheck(year: number): Promise<AnnualCheck> {
   return unwrap(resp)
 }
 
-export async function confirmAdjustment(id: number, confirmerId: number): Promise<Adjustment> {
-  const resp = await http.post<ApiResponse<Adjustment>>(`/adjustments/${id}/confirm`, { confirmerId })
+/** 确认建议：确认人由后端从令牌解析，前端不再传可能被伪造的数值 id。 */
+export async function confirmAdjustment(id: number): Promise<Adjustment> {
+  const resp = await http.post<ApiResponse<Adjustment>>(`/adjustments/${id}/confirm`, {})
+  return unwrap(resp)
+}
+
+/** 从真实采集数据派生年度调整建议（确定性规则 + 幂等）。
+ * 超时放宽：需在 skill / knowledge_point 上做聚合与反连接。 */
+export async function deriveAdjustments(year: number, targetMajor?: string): Promise<DeriveResult> {
+  const resp = await http.post<ApiResponse<DeriveResult>>('/adjustments/derive', null, {
+    params: { year, targetMajor },
+    timeout: 60000
+  })
   return unwrap(resp)
 }
 

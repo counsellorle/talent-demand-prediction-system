@@ -38,6 +38,11 @@ export function clearRefreshContext(): void {
   refreshToken = null
 }
 
+/** 当前登录账号（仅内存，用于顶栏展示；不参与鉴权判定）。 */
+export function getAuthUsername(): string | null {
+  return authUsername
+}
+
 /** T-052：外部 API Key（从环境变量注入，非令牌；与 Bearer token 并存）。 */
 let apiKey: string | null = import.meta.env.VITE_API_KEY ?? null
 export function setApiKey(key: string | null): void { apiKey = key }

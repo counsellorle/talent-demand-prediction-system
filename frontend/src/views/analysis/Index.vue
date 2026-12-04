@@ -1,429 +1,241 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import * as echarts from 'echarts'
-import {
-  queryPrediction, queryWarnings, submitEvaluation,
-  type PredictionQuery, type PredictionSnapshot, type WarningResult
-} from '@/api/prediction'
-import { aggregateTrend, type AggregatedPoint } from '@/utils/trend'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { queryDemandInsight, type DemandInsight, type DemandRow } from '@/api/overview'
+import PageHeader from '@/components/PageHeader.vue'
+import StatCard from '@/components/StatCard.vue'
+import SectionCard from '@/components/SectionCard.vue'
+import TrendChart from '@/components/TrendChart.vue'
+import RankBars from '@/components/RankBars.vue'
+import AppIcon from '@/components/AppIcon.vue'
 
 /**
- * 多维分析：按维度查看预测快照、趋势曲线、跨维度对比、预警与模型评估提交。
- * 与预测看板共用数据契约，侧重维度切换、趋势可视化与评估记录（T-033）。
- * 三态显式：加载骨架 / 空态 el-empty / 错误态 el-alert，不以空数组或伪造曲线冒充数据。
- * 图表数据全部来自后端快照，前端仅做按 period 聚合与指数归一，不生成任何数值。
+ * 岗位需求与技能分析（原型 3）。
+ * 筛选条件全部下推到 SQL（城市/学历/岗位关键词），页面不做二次估算；
+ * 明细表按需求日期倒序，导出 CSV 也只导出当前已加载的真实行。
  */
-interface DimensionMeta { key: string; label: string; color: string }
+const route = useRoute()
+const router = useRouter()
 
-const DIMENSIONS: DimensionMeta[] = [
-  { key: 'SKILL', label: '技能', color: '#409EFF' },
-  { key: 'POSITION', label: '岗位', color: '#67C23A' },
-  { key: 'REGION', label: '区域', color: '#E6A23C' },
-  { key: 'TIME', label: '时间', color: '#F56C6C' }
-]
-
-interface CompareSeries { key: string; label: string; color: string; values: Array<number | null> }
-
-const query = ref<PredictionQuery>({ dimension: 'SKILL' })
 const loading = ref(false)
 const error = ref<string | null>(null)
-const partialError = ref<string | null>(null)
-const snapshot = ref<PredictionSnapshot | null>(null)
-/** 各维度快照缓存，用于跨维度对比曲线 */
-const snapshots = ref<Record<string, PredictionSnapshot | null>>({})
-const warnings = ref<WarningResult | null>(null)
-/** 对比曲线口径：index=各维度均值为 100 的相对指数；raw=原始需求量（默认，量级差异可见） */
-const compareMode = ref<'index' | 'raw'>('raw')
+const data = ref<DemandInsight | null>(null)
 
-const trendEl = ref<HTMLDivElement | null>(null)
-const compareEl = ref<HTMLDivElement | null>(null)
-const rankEl = ref<HTMLDivElement | null>(null)
-let trendChart: echarts.ECharts | null = null
-let compareChart: echarts.ECharts | null = null
-let rankChart: echarts.ECharts | null = null
+const filters = reactive({
+  city: '' as string,
+  education: '' as string,
+  keyword: (route.query.keyword as string) ?? ''
+})
+const applied = reactive({ city: '', education: '', keyword: '' })
 
-const evalVisible = ref(false)
-const evalSubmitting = ref(false)
-const evalError = ref<string | null>(null)
-const evalForm = ref({ modelCode: 'demand-forecast', modelVersion: 'v1.0', period: '', resultSummary: '' })
+const page = ref(1)
+const pageSize = 10
 
-/** 同一 period 可能来自多批次预测结果，按 period 取均值聚合，避免重复累加虚高（见 utils/trend） */
-const trendPoints = computed<AggregatedPoint[]>(() => aggregateTrend(snapshot.value?.trend))
+const fmt = (v: number | null | undefined): string => (v === null || v === undefined ? '—' : v.toLocaleString('zh-CN'))
+const money = (v: number | null | undefined): string =>
+  v === null || v === undefined ? '—' : `¥${Math.round(v).toLocaleString('zh-CN')}`
 
-const compareXAxis = computed<string[]>(() => {
-  const set = new Set<string>()
-  for (const dim of DIMENSIONS) {
-    const snap = snapshots.value[dim.key]
-    if (!snap) continue
-    for (const p of aggregateTrend(snap.trend)) set.add(p.period)
-  }
-  return Array.from(set).sort((a, b) => a.localeCompare(b))
+const cities = computed(() => data.value?.cities ?? [])
+const educations = computed(() => data.value?.educations ?? [])
+const rows = computed<DemandRow[]>(() => data.value?.rows ?? [])
+const pagedRows = computed(() => rows.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const salary = computed(() => data.value?.salary)
+
+const categories = computed(() => (data.value?.monthly ?? []).map(p => p.period.slice(5) + '月'))
+const chartSeries = computed(() => [
+  { name: '需求条数', data: (data.value?.monthly ?? []).map(p => p.demand), type: 'bar' as const, color: '#1f5fd4' },
+  { name: '平均月薪(元)', data: (data.value?.monthly ?? []).map(p => p.salary), type: 'line' as const, color: '#0f9d68', axis: 1 as const }
+])
+
+const filterSummary = computed(() => {
+  const parts = [applied.city || '全部城市', applied.education || '全部学历']
+  if (applied.keyword) parts.push(`岗位含「${applied.keyword}」`)
+  return parts.join(' · ')
 })
 
-const compareSeries = computed<CompareSeries[]>(() => {
-  const axis = compareXAxis.value
-  const series: CompareSeries[] = []
-  for (const dim of DIMENSIONS) {
-    const snap = snapshots.value[dim.key]
-    if (!snap) continue
-    const points = aggregateTrend(snap.trend)
-    if (!points.length) continue
-    const mean = points.reduce((s, p) => s + p.value, 0) / points.length
-    const byPeriod = new Map(points.map(p => [p.period, p.value]))
-    const values = axis.map(period => {
-      const v = byPeriod.get(period)
-      if (v === undefined) return null
-      if (compareMode.value === 'raw' || mean === 0) return v
-      return Number(((v / mean) * 100).toFixed(1))
-    })
-    series.push({ key: dim.key, label: dim.label, color: dim.color, values })
-  }
-  return series
-})
-
-const rankHeight = computed(() => Math.max(240, Math.min(snapshot.value?.ranking.length || 0, 10) * 30 + 70))
-
-const currentDimensionLabel = computed(
-  () => DIMENSIONS.find(d => d.key === (query.value.dimension || 'SKILL'))?.label || '技能'
-)
-
-async function load() {
+async function load(): Promise<void> {
   loading.value = true
   error.value = null
-  partialError.value = null
-  const current = query.value.dimension || 'SKILL'
   try {
-    // 每个维度独立请求：当前维度失败视为整体失败，其余维度失败仅提示（不静默丢数据）
-    const others = DIMENSIONS.filter(d => d.key !== current)
-    const [currentResp, warnResp] = await Promise.allSettled([
-      queryPrediction({ dimension: current }),
-      queryWarnings(current)
-    ] as const)
-    const otherResps = await Promise.allSettled(others.map(d => queryPrediction({ dimension: d.key })))
-
-    if (currentResp.status === 'rejected') throw currentResp.reason
-    snapshot.value = currentResp.value
-    warnings.value = warnResp.status === 'fulfilled' ? warnResp.value : null
-
-    const next: Record<string, PredictionSnapshot | null> = { [current]: currentResp.value }
-    const failed: string[] = []
-    others.forEach((dim, idx) => {
-      const r = otherResps[idx]
-      if (r.status === 'fulfilled') {
-        // data=null 表示该维度尚无预测结果，属正常空态，不提示为故障
-        if (r.value) next[dim.key] = r.value
-      } else {
-        failed.push(dim.label)
-      }
+    data.value = await queryDemandInsight({
+      city: filters.city || undefined,
+      education: filters.education || undefined,
+      keyword: filters.keyword || undefined,
+      limit: 100
     })
-    snapshots.value = next
-    if (failed.length) partialError.value = `${failed.join('、')}维度数据暂不可用，对比曲线仅展示可用维度`
+    applied.city = filters.city
+    applied.education = filters.education
+    applied.keyword = filters.keyword
+    page.value = 1
   } catch (e) {
-    snapshot.value = null
-    warnings.value = null
-    snapshots.value = {}
-    error.value = e instanceof Error ? e.message : '未知错误'
+    data.value = null
+    error.value = e instanceof Error ? e.message : '分析数据加载失败'
   } finally {
     loading.value = false
   }
-  // 必须等 loading 关闭、骨架屏换成图表容器后再初始化，否则 ref 为空导致图表不渲染
-  if (!error.value) {
-    await nextTick()
-    renderCharts()
-  }
 }
 
-function renderCharts() {
-  renderTrend()
-  renderCompare()
-  renderRank()
+function reset(): void {
+  filters.city = ''
+  filters.education = ''
+  filters.keyword = ''
+  load()
 }
 
-function ensureChart(el: HTMLDivElement | null, inst: echarts.ECharts | null): echarts.ECharts | null {
-  if (!el) return inst
-  return inst || echarts.init(el)
-}
-
-function renderTrend() {
-  if (!trendEl.value || !trendPoints.value.length) return
-  trendChart = ensureChart(trendEl.value, trendChart)
-  if (!trendChart) return
-  const periods = trendPoints.value.map(p => p.period)
-  const values = trendPoints.value.map(p => p.value)
-  trendChart.setOption({
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'cross', label: { backgroundColor: '#606266' } }
-    },
-    grid: { left: 56, right: 28, top: 36, bottom: 40 },
-    xAxis: {
-      type: 'category',
-      boundaryGap: false,
-      data: periods,
-      axisLine: { lineStyle: { color: '#DCDFE6' } },
-      axisLabel: { color: '#606266' }
-    },
-    yAxis: {
-      type: 'value',
-      name: '需求量',
-      nameTextStyle: { color: '#909399' },
-      splitLine: { lineStyle: { color: '#F0F2F5' } },
-      axisLabel: { color: '#606266' }
-    },
-    series: [{
-      name: `${currentDimensionLabel.value}需求`,
-      type: 'line',
-      smooth: true,
-      symbol: 'circle',
-      symbolSize: 7,
-      showSymbol: true,
-      lineStyle: { width: 3, color: '#409EFF' },
-      itemStyle: { color: '#409EFF', borderColor: '#fff', borderWidth: 2 },
-      label: { show: true, position: 'top', color: '#409EFF', fontSize: 11 },
-      areaStyle: {
-        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: 'rgba(64,158,255,0.32)' },
-          { offset: 1, color: 'rgba(64,158,255,0.02)' }
-        ])
-      },
-      markLine: {
-        silent: true,
-        symbol: 'none',
-        lineStyle: { type: 'dashed', color: '#E6A23C' },
-        label: { formatter: '均值 {c}', color: '#E6A23C', position: 'insideEndTop' },
-        data: [{ type: 'average', name: '均值' }]
-      },
-      data: values
-    }]
-  }, true)
-}
-
-function renderCompare() {
-  if (!compareEl.value || !compareSeries.value.length) return
-  compareChart = ensureChart(compareEl.value, compareChart)
-  if (!compareChart) return
-  const current = query.value.dimension || 'SKILL'
-  compareChart.setOption({
-    tooltip: { trigger: 'axis' },
-    legend: { top: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 4, textStyle: { color: '#606266' } },
-    grid: { left: 60, right: 28, top: 48, bottom: 40 },
-    xAxis: {
-      type: 'category',
-      boundaryGap: false,
-      data: compareXAxis.value,
-      axisLine: { lineStyle: { color: '#DCDFE6' } },
-      axisLabel: { color: '#606266' }
-    },
-    yAxis: {
-      type: 'value',
-      name: compareMode.value === 'index' ? '相对指数（均值=100）' : '需求量',
-      nameTextStyle: { color: '#909399', align: 'left' },
-      splitLine: { lineStyle: { color: '#F0F2F5' } },
-      axisLabel: { color: '#606266' }
-    },
-    series: compareSeries.value.map((s, i) => ({
-      name: s.label,
-      type: 'line',
-      smooth: true,
-      symbol: ['circle', 'rect', 'triangle', 'diamond'][i % 4],
-      symbolSize: s.key === current ? 7 : 6,
-      connectNulls: true,
-      lineStyle: {
-        width: s.key === current ? 3 : 2,
-        color: s.color,
-        type: s.key === current ? 'solid' : 'dashed',
-        opacity: s.key === current ? 1 : 0.8
-      },
-      itemStyle: { color: s.color },
-      emphasis: { focus: 'series' },
-      data: s.values
-    }))
-  }, true)
-}
-
-function renderRank() {
-  if (!rankEl.value) return
-  const ranking = (snapshot.value?.ranking || []).slice(0, 10)
-  if (!ranking.length) return
-  rankChart = ensureChart(rankEl.value, rankChart)
-  if (!rankChart) return
-  const ordered = [...ranking].reverse()
-  const colorOf = (level: string) => (level === '高' ? '#F56C6C' : level === '中' ? '#E6A23C' : '#909399')
-  rankChart.setOption({
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    grid: { left: 120, right: 48, top: 16, bottom: 24 },
-    xAxis: {
-      type: 'value',
-      splitLine: { lineStyle: { color: '#F0F2F5' } },
-      axisLabel: { color: '#606266' }
-    },
-    yAxis: {
-      type: 'category',
-      data: ordered.map(r => r.skill),
-      axisLine: { lineStyle: { color: '#DCDFE6' } },
-      axisLabel: {
-        color: '#606266',
-        formatter: (v: string) => (v.length > 10 ? `${v.slice(0, 10)}…` : v)
-      }
-    },
-    series: [{
-      name: '维度热度',
-      type: 'bar',
-      barMaxWidth: 18,
-      data: ordered.map(r => ({ value: r.heat, itemStyle: { color: colorOf(r.level), borderRadius: [0, 4, 4, 0] } })),
-      label: { show: true, position: 'right', color: '#606266' }
-    }]
-  }, true)
-}
-
-function resize() {
-  trendChart?.resize()
-  compareChart?.resize()
-  rankChart?.resize()
-}
-
-/** 对比口径切换只重绘，不重新请求后端 */
-function onCompareModeChange() {
-  nextTick(renderCompare)
-}
-
-async function submitEval() {
-  evalError.value = null
-  if (!evalForm.value.period.trim() || !evalForm.value.resultSummary.trim()) {
-    evalError.value = '评估周期与结果摘要为必填项'
+/** 导出当前筛选下的明细（客户端生成，内容与页面一致，不含任何补算字段）。 */
+function exportCsv(): void {
+  if (!rows.value.length) {
+    ElMessage.warning('当前无明细可导出')
     return
   }
-  evalSubmitting.value = true
-  try {
-    await submitEvaluation({
-      modelCode: evalForm.value.modelCode,
-      modelVersion: evalForm.value.modelVersion,
-      period: evalForm.value.period,
-      resultSummary: evalForm.value.resultSummary
-    })
-    evalVisible.value = false
-  } catch (e) {
-    evalError.value = e instanceof Error ? e.message : '提交失败'
-  } finally {
-    evalSubmitting.value = false
-  }
+  const header = ['岗位名称', '城市', '学历要求', '经验要求', '薪资下限', '薪资上限', '技能要求', '需求日期']
+  const lines = rows.value.map(r => [
+    r.name, r.city, r.education, r.experience,
+    r.salaryMin ?? '', r.salaryMax ?? '', (r.skills ?? '').replace(/,/g, '、'), r.demandDate
+  ])
+  const csv = [header, ...lines]
+    .map(cols => cols.map(c => `"${String(c).replace(/"/g, '""')}"`).join(','))
+    .join('\r\n')
+  const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `岗位需求明细-${new Date().toISOString().slice(0, 10)}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
-window.addEventListener('resize', resize)
 onMounted(load)
-onBeforeUnmount(() => {
-  trendChart?.dispose()
-  compareChart?.dispose()
-  rankChart?.dispose()
-  window.removeEventListener('resize', resize)
-})
 </script>
 
 <template>
-  <div class="analysis-page">
-    <el-card>
-      <template #header>
-        <div class="card-header">
-          <span>多维分析</span>
-          <el-button type="primary" size="small" @click="evalVisible = true">提交模型评估</el-button>
-        </div>
+  <div class="page">
+    <PageHeader title="岗位需求与技能分析"
+                subtitle="按城市、学历与岗位关键词下推筛选，呈现需求量、薪资水平与技能结构的真实分布">
+      <template #actions>
+        <el-button @click="exportCsv"><AppIcon name="download" :size="14" style="margin-right: 4px" />导出明细</el-button>
+        <el-button type="primary" @click="router.push('/prediction')">
+          <AppIcon name="spark" :size="14" style="margin-right: 4px" />需求预测
+        </el-button>
       </template>
+    </PageHeader>
 
-      <el-form :inline="true" :model="query">
-        <el-form-item label="分析维度">
-          <el-select v-model="query.dimension" style="width: 140px" @change="load">
-            <el-option v-for="d in DIMENSIONS" :key="d.key" :label="d.label" :value="d.key" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button :loading="loading" @click="load">刷新</el-button>
-        </el-form-item>
-      </el-form>
+    <div class="filter-bar">
+      <div class="filter-item">
+        <span class="filter-label">城市</span>
+        <el-select v-model="filters.city" placeholder="全部城市" clearable filterable size="default" style="width: 150px">
+          <el-option v-for="c in cities" :key="c" :label="c" :value="c" />
+        </el-select>
+      </div>
+      <div class="filter-item">
+        <span class="filter-label">学历</span>
+        <el-select v-model="filters.education" placeholder="全部学历" clearable size="default" style="width: 140px">
+          <el-option v-for="e in educations" :key="e" :label="e" :value="e" />
+        </el-select>
+      </div>
+      <div class="filter-item">
+        <span class="filter-label">岗位</span>
+        <el-input v-model="filters.keyword" placeholder="岗位名称关键词" clearable size="default" style="width: 190px"
+                  @keyup.enter="load" />
+      </div>
+      <el-button type="primary" :loading="loading" @click="load">查询</el-button>
+      <el-button @click="reset">重置</el-button>
+      <span class="filter-result">当前口径：{{ filterSummary }}</span>
+    </div>
 
-      <el-skeleton v-if="loading" :rows="8" animated />
-      <el-alert v-else-if="error" :title="`分析加载失败：${error}`" type="error" show-icon />
-      <el-empty v-else-if="!snapshot" description="暂无数据，请先在预测看板运行预测" />
-      <template v-else>
-        <el-alert v-if="partialError" :title="partialError" type="warning" show-icon :closable="false"
-                  style="margin-bottom: 12px" />
+    <el-alert v-if="error" :title="`分析数据加载失败：${error}`" type="error" show-icon :closable="false" class="alert">
+      <template #default><el-button size="small" @click="load">重试</el-button></template>
+    </el-alert>
 
-        <el-row :gutter="16">
-          <el-col :span="6"><el-statistic title="需求指数" :value="snapshot.demandIndex" /></el-col>
-          <el-col :span="6"><el-statistic title="覆盖岗位" :value="snapshot.jobCount" /></el-col>
-          <el-col :span="6"><el-statistic title="热门技能" :value="snapshot.skillCount" /></el-col>
-          <el-col :span="6"><el-statistic title="预警数" :value="snapshot.alertCount" /></el-col>
-        </el-row>
+    <el-empty v-else-if="data && !data.available" :description="data.note || '当前没有可用数据'" class="empty" />
 
-        <el-divider content-position="left">{{ currentDimensionLabel }}需求趋势</el-divider>
-        <div v-if="trendPoints.length" ref="trendEl" class="chart chart-lg"></div>
-        <el-empty v-else description="该维度暂无趋势数据（预测结果未包含时间序列）" :image-size="80" />
+    <template v-else>
+      <div class="kpi-grid">
+        <StatCard label="招聘需求总量" :value="data?.demandTotal" unit="条" icon="database" tone="blue" :loading="loading" />
+        <StatCard label="覆盖岗位数" :value="data?.positionTotal" unit="个" icon="overview" tone="violet" :loading="loading"
+                  :note="`覆盖 ${fmt(data?.cityTotal)} 个城市`" />
+        <StatCard label="技能种类" :value="data?.skillTotal" unit="类" icon="spark" tone="green" :loading="loading"
+                  note="按岗位技能记录去重" />
+        <StatCard label="中位月薪" :value="salary?.available ? money(salary.median) : '—'" icon="target" tone="orange"
+                  :loading="loading"
+                  :note="salary?.available ? `P25 ${money(salary.p25)} · P75 ${money(salary.p75)}` : (salary?.note || '暂无可计算薪资')" />
+        <StatCard label="招聘人数合计" :value="data?.headcountTotal" unit="人" icon="users" tone="blue" :loading="loading"
+                  note="按 headcount 求和（缺失不计）" />
+      </div>
 
-        <el-divider content-position="left">
-          <div class="divider-with-action">
-            <span>跨维度对比</span>
-            <el-radio-group v-model="compareMode" size="small" @change="onCompareModeChange">
-              <el-radio-button value="index">相对指数</el-radio-button>
-              <el-radio-button value="raw">原始值</el-radio-button>
-            </el-radio-group>
-          </div>
-        </el-divider>
-        <div v-if="compareSeries.length" ref="compareEl" class="chart chart-lg"></div>
-        <el-empty v-else description="暂无可对比的维度趋势数据" :image-size="80" />
+      <el-row :gutter="14" class="row">
+        <el-col :span="16">
+          <SectionCard title="月度需求与平均薪资" subtitle="柱：需求条数 · 线：平均月薪（有上下限记录）">
+            <TrendChart :categories="categories" :series="chartSeries" :height="268" y-name="需求条数" />
+          </SectionCard>
+        </el-col>
+        <el-col :span="8">
+          <SectionCard title="城市需求分布" :subtitle="`共 ${fmt(data?.cityTotal)} 个城市`">
+            <RankBars v-if="data?.cityTop?.length" :items="data.cityTop" color="#1a8fa8" unit="条" />
+            <el-empty v-else description="当前筛选下无城市数据" :image-size="60" />
+          </SectionCard>
+        </el-col>
+      </el-row>
 
-        <el-divider content-position="left">维度排行</el-divider>
-        <div ref="rankEl" class="chart" :style="{ height: `${rankHeight}px` }"></div>
-
-        <el-divider content-position="left">维度明细</el-divider>
-        <el-table v-if="snapshot.ranking.length" :data="snapshot.ranking" size="small" border max-height="320">
-          <el-table-column type="index" label="#" width="56" />
-          <el-table-column prop="skill" label="维度项" min-width="180" />
-          <el-table-column prop="heat" label="热度" width="120" sortable />
-          <el-table-column prop="level" label="等级" width="90">
-            <template #default="{ row }">
-              <el-tag :type="row.level === '高' ? 'danger' : row.level === '中' ? 'warning' : 'info'" size="small">
-                {{ row.level }}
-              </el-tag>
+      <el-row :gutter="14" class="row">
+        <el-col :span="16">
+          <SectionCard title="岗位需求明细" :subtitle="`按需求日期倒序 · 共 ${rows.length} 行（单次最多 100 行）`" :padded="false">
+            <template #actions>
+              <el-button link type="primary" size="small" @click="exportCsv">导出 CSV</el-button>
             </template>
-          </el-table-column>
-        </el-table>
-        <el-alert v-else :closable="false" type="info" title="当前维度无排行数据" />
-
-        <el-divider content-position="left">预警</el-divider>
-        <el-alert v-if="warnings && warnings.warnings.length === 0" :closable="false"
-                  type="info" :title="warnings.reason || '当前维度无预警'" />
-        <el-table v-else-if="warnings" :data="warnings.warnings" size="small" border>
-          <el-table-column prop="item" label="维度项" />
-          <el-table-column prop="level" label="预警等级" width="110" />
-          <el-table-column prop="basis" label="依据（可追溯）" />
-        </el-table>
-      </template>
-    </el-card>
-
-    <el-dialog v-model="evalVisible" title="提交模型评估" width="520px">
-      <el-alert v-if="evalError" :title="evalError" type="error" show-icon :closable="false"
-                style="margin-bottom: 12px" />
-      <el-form :model="evalForm" label-width="100px">
-        <el-form-item label="模型编码"><el-input v-model="evalForm.modelCode" /></el-form-item>
-        <el-form-item label="模型版本"><el-input v-model="evalForm.modelVersion" /></el-form-item>
-        <el-form-item label="评估周期" required>
-          <el-input v-model="evalForm.period" placeholder="如：2026-02" />
-        </el-form-item>
-        <el-form-item label="结果摘要" required>
-          <el-input v-model="evalForm.resultSummary" type="textarea" :rows="3" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="evalVisible = false">取消</el-button>
-        <el-button type="primary" :loading="evalSubmitting" @click="submitEval">提交</el-button>
-      </template>
-    </el-dialog>
+            <el-table :data="pagedRows" size="small" v-loading="loading" style="width: 100%">
+              <el-table-column prop="name" label="岗位名称" min-width="180" show-overflow-tooltip />
+              <el-table-column prop="city" label="城市" width="86" />
+              <el-table-column prop="education" label="学历" width="96" />
+              <el-table-column prop="experience" label="经验" width="100" show-overflow-tooltip />
+              <el-table-column prop="salaryText" label="月薪(元)" width="120" align="right" />
+              <el-table-column label="技能要求" min-width="190" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <span v-if="row.skills" class="skills">{{ row.skills.replace(/,/g, ' · ') }}</span>
+                  <span v-else class="muted">未抽取到技能</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="demandDate" label="需求日期" width="110" />
+              <template #empty><el-empty description="当前筛选下没有需求记录" :image-size="60" /></template>
+            </el-table>
+            <div class="pager">
+              <el-pagination v-model:current-page="page" :page-size="pageSize" :total="rows.length"
+                             layout="total, prev, pager, next" small background />
+            </div>
+          </SectionCard>
+        </el-col>
+        <el-col :span="8">
+          <SectionCard title="技能需求排行" subtitle="当前筛选下按技能记录数">
+            <RankBars v-if="data?.skillTop?.length" :items="data.skillTop" :max="data.skillTop[0]?.count ?? null" />
+            <el-empty v-else description="暂无技能数据" :image-size="60" />
+          </SectionCard>
+          <SectionCard title="学历结构" subtitle="当前筛选下按需求条数" class="row">
+            <RankBars v-if="data?.education?.length" :items="data.education" color="#6a5acd" unit="条" />
+            <el-empty v-else description="暂无学历数据" :image-size="60" />
+          </SectionCard>
+        </el-col>
+      </el-row>
+    </template>
   </div>
 </template>
 
 <style scoped>
-.analysis-page { padding: 8px; }
-.card-header { display: flex; justify-content: space-between; align-items: center; }
-.chart { height: 280px; width: 100%; }
-.chart-lg { height: 320px; }
-.divider-with-action { display: flex; align-items: center; gap: 12px; }
+.page { max-width: 1500px; }
+.alert { margin-bottom: 14px; }
+.empty { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 60px 0; }
+
+.filter-bar {
+  background: #fff; border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 11px 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  box-shadow: var(--shadow); margin-bottom: 14px;
+}
+.filter-item { display: flex; align-items: center; gap: 6px; }
+.filter-label { font-size: 12px; color: var(--text-3); }
+.filter-result { margin-left: auto; font-size: 11.5px; color: var(--text-3); }
+
+.kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.row { margin-top: 14px; }
+.skills { color: var(--text-2); font-size: 12px; }
+.pager { display: flex; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--border); }
 </style>

@@ -4,6 +4,7 @@ import com.njivt.talent.common.log.TraceContext;
 import com.njivt.talent.common.response.ApiResponse;
 import com.njivt.talent.curriculum.domain.Adjustment;
 import com.njivt.talent.curriculum.domain.AnnualReport;
+import com.njivt.talent.curriculum.service.AdjustmentDerivationService;
 import com.njivt.talent.curriculum.service.AdjustmentService;
 import com.njivt.talent.curriculum.service.AnnualReportService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,10 +24,39 @@ public class AdjustmentController {
 
     private final AdjustmentService adjustmentService;
     private final AnnualReportService reportService;
+    /** 派生服务仅在 jdbc 模式可用；测试可只注入前两者（derivation 为 null 时接口显式报错）。 */
+    private final AdjustmentDerivationService derivation;
 
     public AdjustmentController(AdjustmentService adjustmentService, AnnualReportService reportService) {
+        this(adjustmentService, reportService, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AdjustmentController(AdjustmentService adjustmentService, AnnualReportService reportService,
+                                AdjustmentDerivationService derivation) {
         this.adjustmentService = adjustmentService;
         this.reportService = reportService;
+        this.derivation = derivation;
+    }
+
+    /**
+     * 从真实采集数据派生年度调整建议（ADD/MODIFY + 优先级 + 数据依据）。
+     * 幂等：同年度同文本建议跳过；派生结果仍为 DRAFT，需专业负责人确认才计入达标（AC-20）。
+     */
+    @PostMapping("/adjustments/derive")
+    public ApiResponse<?> derive(@RequestParam(required = false) Integer year,
+                                 @RequestParam(required = false) String targetMajor) {
+        if (derivation == null) {
+            return ApiResponse.fail("E400",
+                    "当前装配下不可用派生能力（需 APP_PERSISTENCE=jdbc 且有已入库采集数据）",
+                    TraceContext.get());
+        }
+        int y = year == null ? java.time.Year.now().getValue() + 1 : year;
+        try {
+            return ApiResponse.ok(derivation.derive(y, targetMajor), TraceContext.get());
+        } catch (com.njivt.talent.common.exception.BusinessException e) {
+            return ApiResponse.fail(e.getErrorCode().getCode(), e.getMessage(), TraceContext.get());
+        }
     }
 
     /** T-041/AC-20：查询年度调整建议。year 缺省取当前自然年，避免直接 500。 */
@@ -36,11 +66,20 @@ public class AdjustmentController {
         return ApiResponse.ok(adjustmentService.listByYear(y), TraceContext.get());
     }
 
-    /** T-041：专业负责人确认建议。 */
+    /**
+     * T-041：专业负责人确认建议。
+     * 确认人取令牌 sub（JwtAuthFilter 注入的可信身份），请求体 id 仅在无令牌环境（联调）下兜底；
+     * 避免前端传一个编造的数值 id 造成"谁确认的"不可追溯。
+     */
     @PostMapping("/adjustments/{id}/confirm")
-    public ApiResponse<?> confirm(@PathVariable Long id, @RequestBody ConfirmRequest req) {
+    public ApiResponse<?> confirm(@PathVariable Long id,
+                                  @RequestBody(required = false) ConfirmRequest req,
+                                  javax.servlet.http.HttpServletRequest request) {
         try {
-            Adjustment a = adjustmentService.confirm(id, req.getConfirmerId());
+            Object subject = request.getAttribute(com.njivt.talent.auth.JwtAuthFilter.SUBJECT_ATTRIBUTE);
+            String actor = subject instanceof String ? (String) subject
+                    : (req == null ? null : req.getConfirmerName());
+            Adjustment a = adjustmentService.confirm(id, req == null ? null : req.getConfirmerId(), actor);
             return ApiResponse.ok(a, TraceContext.get());
         } catch (IllegalArgumentException e) {
             return ApiResponse.fail("E400", e.getMessage(), TraceContext.get());
@@ -80,8 +119,11 @@ public class AdjustmentController {
 
     public static class ConfirmRequest {
         private Long confirmerId;
+        private String confirmerName;
         public Long getConfirmerId() { return confirmerId; }
         public void setConfirmerId(Long v) { this.confirmerId = v; }
+        public String getConfirmerName() { return confirmerName; }
+        public void setConfirmerName(String v) { this.confirmerName = v; }
     }
 
     public static class YearRequest {

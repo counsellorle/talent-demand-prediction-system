@@ -17,10 +17,15 @@ public class JdbcAdjustmentRepository extends JdbcSupport implements AdjustmentR
         Adjustment adjustment = new Adjustment();
         adjustment.setId(rs.getLong("id"));
         adjustment.setYear(rs.getInt("year"));
+        adjustment.setChangeType(rs.getString("change_type"));
+        adjustment.setPriority(rs.getString("priority"));
+        adjustment.setTargetMajor(rs.getString("target_major"));
         adjustment.setSuggestion(rs.getString("suggestion"));
+        adjustment.setBasis(rs.getString("basis"));
         adjustment.setProjectList(parseList(rs.getString("project_list"), String.class));
         adjustment.setSourceRefs(parseList(rs.getString("source_refs"), String.class));
         adjustment.setStatus(rs.getString("status"));
+        adjustment.setConfirmedBy(rs.getString("confirmed_by"));
         adjustment.setConfirmerId(rs.getObject("confirmer_id") == null ? null : rs.getLong("confirmer_id"));
         adjustment.setConfirmedAt(localDateTime(rs.getTimestamp("confirmed_at")));
         adjustment.setCreatedAt(localDateTime(rs.getTimestamp("created_at")));
@@ -37,18 +42,25 @@ public class JdbcAdjustmentRepository extends JdbcSupport implements AdjustmentR
                 ? new java.util.ArrayList<String>() : adjustment.getProjectList());
         String refs = json(adjustment.getSourceRefs());
         if (adjustment.getId() == null) {
-            long id = insert("INSERT INTO adjustment(year, suggestion, project_list, source_refs, status,"
-                            + " confirmer_id, confirmed_at) VALUES(?,?,?,?,?,?,?)",
-                    adjustment.getYear(), adjustment.getSuggestion(), projects, refs,
+            long id = insert("INSERT INTO adjustment(year, change_type, priority, target_major, suggestion, basis,"
+                            + " project_list, source_refs, status, confirmed_by, confirmer_id, confirmed_at)"
+                            + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    adjustment.getYear(), adjustment.getChangeType(), adjustment.getPriority(),
+                    adjustment.getTargetMajor(), adjustment.getSuggestion(), adjustment.getBasis(),
+                    projects, refs,
                     adjustment.getStatus() == null ? "DRAFT" : adjustment.getStatus(),
+                    adjustment.getConfirmedBy(),
                     adjustment.getConfirmerId(), ts(adjustment.getConfirmedAt()));
             adjustment.setId(id);
             return adjustment;
         }
-        update("UPDATE adjustment SET year = ?, suggestion = ?, project_list = ?, source_refs = ?, status = ?,"
+        update("UPDATE adjustment SET year = ?, change_type = ?, priority = ?, target_major = ?, suggestion = ?,"
+                        + " basis = ?, project_list = ?, source_refs = ?, status = ?, confirmed_by = ?,"
                         + " confirmer_id = ?, confirmed_at = ? WHERE id = ?",
-                adjustment.getYear(), adjustment.getSuggestion(), projects, refs,
-                adjustment.getStatus(), adjustment.getConfirmerId(),
+                adjustment.getYear(), adjustment.getChangeType(), adjustment.getPriority(),
+                adjustment.getTargetMajor(), adjustment.getSuggestion(), adjustment.getBasis(),
+                projects, refs,
+                adjustment.getStatus(), adjustment.getConfirmedBy(), adjustment.getConfirmerId(),
                 ts(adjustment.getConfirmedAt()), adjustment.getId());
         return adjustment;
     }

@@ -21,6 +21,7 @@ import com.njivt.talent.curriculum.repository.JdbcProjectCaseRepository;
 import com.njivt.talent.curriculum.repository.KnowledgePointRepository;
 import com.njivt.talent.curriculum.repository.ProjectCaseRepository;
 import com.njivt.talent.curriculum.repository.ReportRepository;
+import com.njivt.talent.curriculum.service.AdjustmentDerivationService;
 import com.njivt.talent.curriculum.service.AdjustmentService;
 import com.njivt.talent.curriculum.service.AnnualReportService;
 import com.njivt.talent.curriculum.service.CourseUpdateService;
@@ -131,6 +132,14 @@ public class CurriculumConfig {
     @Bean
     public AdjustmentService adjustmentService(AdjustmentRepository repo) {
         return new AdjustmentService(repo);
+    }
+
+    /** 调整建议派生：从真实采集技能与知识点覆盖情况按确定性规则生成（INV-11 可追溯）。 */
+    @Bean
+    public AdjustmentDerivationService adjustmentDerivationService(
+            org.springframework.beans.factory.ObjectProvider<JdbcTemplate> jdbcProvider,
+            AdjustmentRepository repo) {
+        return new AdjustmentDerivationService(jdbcProvider.getIfAvailable(), repo);
     }
 
     @Bean

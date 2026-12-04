@@ -1,0 +1,98 @@
+/* =====================================================================
+   设计令牌：对齐原型（深蓝侧栏 + 浅灰内容区 + 白色卡片 + 蓝色主色）
+   仅存放全局变量与 Element Plus 基础覆盖，页面专属样式留在各组件内。
+   ===================================================================== */
+:root {
+  --brand: #1f5fd4;
+  --brand-600: #1a52bb;
+  --brand-050: #eef4ff;
+  --brand-100: #dbe7ff;
+
+  --navy-900: #0a1b32;
+  --navy-800: #0d2240;
+  --navy-700: #123058;
+  --navy-item: #16375f;
+
+  --bg: #f4f6fa;
+  --card: #ffffff;
+  --border: #e9eef6;
+  --border-strong: #dde5f0;
+
+  --text: #17263c;
+  --text-2: #4c5f78;
+  --text-3: #8494a9;
+
+  --green: #0f9d68;
+  --green-soft: #e7f7f0;
+  --orange: #e08a1e;
+  --orange-soft: #fdf3e3;
+  --red: #d9534f;
+  --red-soft: #fdeeee;
+  --violet: #6a5acd;
+  --violet-soft: #efedfb;
+  --cyan: #1a8fa8;
+
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow: 0 1px 2px rgba(20, 40, 70, 0.04), 0 6px 18px rgba(20, 40, 70, 0.05);
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app { height: 100%; margin: 0; }
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--brand); text-decoration: none; }
+
+/* 数字使用等宽数字，表格与指标卡对齐更稳 */
+.num, .stat-value, .rank-value { font-variant-numeric: tabular-nums; }
+
+/* ---------- Element Plus 覆盖 ---------- */
+.el-button--primary {
+  --el-button-bg-color: var(--brand);
+  --el-button-border-color: var(--brand);
+  --el-button-hover-bg-color: var(--brand-600);
+  --el-button-hover-border-color: var(--brand-600);
+  --el-button-active-bg-color: var(--brand-600);
+  --el-button-active-border-color: var(--brand-600);
+}
+
+.el-card {
+  --el-card-border-color: var(--border);
+  --el-card-border-radius: var(--radius);
+  --el-card-padding: 18px;
+  box-shadow: var(--shadow);
+}
+
+.el-table {
+  --el-table-header-bg-color: #f8fafd;
+  --el-table-header-text-color: var(--text-2);
+  --el-table-border-color: var(--border);
+  --el-table-row-hover-bg-color: #f7faff;
+  font-size: 13px;
+}
+.el-table th.el-table__cell { font-weight: 500; }
+.el-table .cell { line-height: 1.5; }
+
+.el-tabs__item { font-size: 14px; color: var(--text-2); }
+.el-tabs__item.is-active { color: var(--brand); font-weight: 500; }
+.el-tabs__active-bar { background-color: var(--brand); }
+
+.el-input__wrapper, .el-select__wrapper { border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--border-strong) inset; }
+.el-dialog { border-radius: 12px; }
+.el-drawer__header { margin-bottom: 12px; font-weight: 500; color: var(--text); }
+
+/* 页面通用排版 */
+.page-title { font-size: 21px; font-weight: 600; letter-spacing: -0.2px; margin: 0; color: var(--text); }
+.page-sub { margin: 6px 0 0; color: var(--text-3); font-size: 12.5px; line-height: 1.6; }
+.muted { color: var(--text-3); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

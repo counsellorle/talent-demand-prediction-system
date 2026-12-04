@@ -35,12 +35,25 @@ public class AdjustmentService {
     }
 
     public Adjustment confirm(Long id, Long confirmerId) {
+        return confirm(id, confirmerId, null);
+    }
+
+    /**
+     * 确认建议。confirmerName 取自令牌 sub（可信身份），
+     * 数值 confirmerId 仅为兼容保留：账号来自配置而非 sys_user 表时没有数值 id，
+     * 因此确认人一律以账号名记录，避免前端伪造 id 充数。
+     */
+    public Adjustment confirm(Long id, Long confirmerId, String confirmerName) {
         Adjustment a = repo.findById(id);
         if (a == null) {
             throw new IllegalArgumentException("调整建议不存在: " + id);
         }
+        if ("CONFIRMED".equals(a.getStatus())) {
+            throw new IllegalArgumentException("该建议已确认，无需重复确认: " + id);
+        }
         a.setStatus("CONFIRMED");
         a.setConfirmerId(confirmerId);
+        a.setConfirmedBy(confirmerName);
         a.setConfirmedAt(LocalDateTime.now());
         return repo.save(a);
     }

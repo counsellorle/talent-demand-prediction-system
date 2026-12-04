@@ -17,6 +17,9 @@ env.dev.sh
 # 本地巡检脚本（依赖本地签发令牌与系统浏览器，不入库）
 frontend/probe.mjs
 
+# 工作记忆与本地工具数据
+.workbuddy/
+
 # M6 部署真实凭据与备份产物（仅提交 .example）
 deploy/.env
 deploy/backup/backup.conf

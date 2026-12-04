@@ -483,3 +483,16 @@
 > - **实测（192.168.40.136）**：智联招聘 2024 数据集 13464 行导入成功——企业 1940 家、岗位 11909 个、招聘需求 13472 条、技能标签 14619 条；重复执行 0 新增 13464 跳过（幂等）；CSV 增量导入 1 条新增 + 异常行 1 条拒绝（PARTIAL）；HTTP 通道在 `robots.txt Disallow` 时明确 FAILED，改为允许后抓取 3 条入库，证明合规检查真实生效而非装饰。
 > - **重启验证**：重启后端容器后 4 类数据与 3 个采集任务全在；以真实数据生成的报告（Word/Excel/PDF）重启后仍可下载（`/reports/2/download?format=PDF` 200，14358 字节）；POSITION 维度预测趋势仍在（2024-05~09）。
 > - **遗留**：采集执行为同步调用（13464 行约 13 秒），更大数据量应改为异步任务 + 进度轮询；robots 解析为基础实现（仅支持 `User-agent: *` 的 Disallow 前缀），不支持通配符与 Crawl-delay；`predictFromData` 固定取总量前 10 的维度值，避免样本爆炸。
+
+> **【M7+ 课程体系补齐 + 知识点映射打通 + 采集异步化：已完成，2026-12-04（部署机实测）】**
+> - **"只有一个课程"的根因**：`V8__curriculum_baseline.sql` 与内存版 `CurriculumBaseline` 只种了 1 门课 + 2 个知识点（满足 INV-05"至少 1 套"的最低口径），且 T-037 只有 GET 端点，页面无法新增课程；更关键的是 `skill_tag` 只有内存实现、采集的 `skill` 从未聚合成标签，知识点 `tag_id` 永远为空 → 交付检查必然报"映射缺失 2 项"，属于"结构性缺口"而非数据问题。
+> - **课程体系补齐**：新增 `V11__curriculum_extension.sql`（幂等 INSERT…SELECT…WHERE NOT EXISTS），课程由 1 门扩到 8 门（专业基础/核心/拓展），知识点 24 个，名称与采集词表一一对应；`knowledge_point` 增 `mapping_note` 记录映射依据/未映射原因（AC-18 可解释）；内存模式基线同步为同一套目录，两种模式看到一致体系。
+> - **写入口**：新增 `CurriculumAdminController`——`POST /courses`（重名拒绝）、`POST /knowledge-points`（课程必须存在，新建即 UNMAPPED）、`POST /curriculum/knowledge-points/map`（对齐）。
+> - **标签持久化**：新增 `JdbcSkillTagRepository`（V3 `skill_tag`，溯源三字段必填），`InMemorySkillTagRepository` 去掉 `@Component` 改由 `TagConfig` 按 `app.persistence` 条件装配——此前 JDBC 模式下标签库重启即空，是映射永远失败的深层原因。
+> - **技能标签聚合**：`SkillEvidenceRepository`（JDBC 从 `skill` 表按技能名聚合，内存返回空）+ `SkillTagAggregationService`（按出现次数生成标签，置信度=次数/总次数，状态 PENDING 待人工确认，符合 AC-10 不自动归并）。
+> - **知识点对齐**：`KnowledgePointMappingService` 用确定性规则（别名优先 → 同名 → 最长包含）匹配真实标签，命中写 `tag_id`+`MAPPED`+依据（含出现次数与置信度），未命中保持 `UNMAPPED` 并写明原因，绝不空映射冒充。采集异步任务成功后自动执行"聚合 + 对齐"，形成采集→技能分析→课程映射闭环。
+> - **采集异步化（AC-28）**：新增 `CollectionJobService`（有界线程池 2 线程 / 队列 8，同任务并发提交显式拒绝，失败上下文写 `async_task.error_context`）；`CollectionRunner` 增进度回调重载，执行器在抓取/企业/岗位/需求/技能/质量/预测各阶段上报进度；`POST /collection/tasks/{id}/run` 默认异步返回 `{taskId, pollUrl}`，`async=false` 保留同步路径；`AsyncTask` 启用 V5 预留的 `payload` 列回传 runId 与各类计数，`GET /tasks/{id}` 一并返回。
+> - **前端**：课程页显示"8 门课程 / 24 个知识点"，新增"新增课程/新增知识点/与技能分析结果对齐"三个入口，对齐结果用抽屉逐条展示依据与原因；采集页执行改为提交 + 进度条轮询（可继续操作页面），概览补"技能标签库 / 知识点"计数。
+> - **实测（192.168.40.136）**：V11 迁移成功；课程 8 门、知识点 24 个；对齐接口一次命中 **24/24**（如 Java 927 次、MySQL 786 次、产品经理 238 次，均带证据），交付检查 `passed=true, issues=[]`；异步采集任务 2（13464 行）提交即返回 taskId，进度 0→12→40→100，8 秒完成，payload 带回 runId 31 / 抓取 13464 / 重复 13464 / 映射 24；并发重复提交被拒（E400"该任务正在执行中"）；执行结束后采集任务状态复位 IDLE。
+> - **回归**：后端全量 **210 用例通过**（0 失败 0 错误 2 跳过），前端 `npm run build` 通过，产物已同步 `/opt/talent/frontend/dist`。
+> - **遗留**：采集仍为单机线程池（多实例部署需换分布式队列并加锁）；对齐规则是静态别名词典，新增知识点需补别名或依赖同名/包含匹配；`skill_tag` 未加名称唯一索引（靠应用层幂等），批量导入并发写同名词汇存在竞态。

@@ -16,4 +16,12 @@ public interface CollectionRunner {
      * @param predict    入库后是否用真实数据跑一次预测
      */
     CollectionRun run(Long taskId, Long operatorId, boolean predict);
+
+    /**
+     * 带进度回调的执行（异步任务用）。默认忽略回调，兼容只实现同步签名的执行器。
+     */
+    default CollectionRun run(Long taskId, Long operatorId, boolean predict,
+                              CollectionProgressListener listener) {
+        return run(taskId, operatorId, predict);
+    }
 }

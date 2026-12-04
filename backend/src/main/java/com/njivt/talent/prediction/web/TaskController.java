@@ -30,30 +30,36 @@ public class TaskController {
     public static class TaskView {
         private final Long id;
         private final String taskType;
+        private final String bizKey;
         private final String status;
         private final int progress;
         private final String errorContext;
         private final int retryCount;
+        private final String payload;
 
-        public TaskView(Long id, String taskType, String status, int progress,
-                        String errorContext, int retryCount) {
+        public TaskView(Long id, String taskType, String bizKey, String status, int progress,
+                        String errorContext, int retryCount, String payload) {
             this.id = id;
             this.taskType = taskType;
+            this.bizKey = bizKey;
             this.status = status;
             this.progress = progress;
             this.errorContext = errorContext;
             this.retryCount = retryCount;
+            this.payload = payload;
         }
         public Long getId() { return id; }
         public String getTaskType() { return taskType; }
+        public String getBizKey() { return bizKey; }
         public String getStatus() { return status; }
         public int getProgress() { return progress; }
         public String getErrorContext() { return errorContext; }
         public int getRetryCount() { return retryCount; }
+        public String getPayload() { return payload; }
 
         static TaskView from(AsyncTask t) {
-            return new TaskView(t.getId(), t.getTaskType(), t.getStatus().name(),
-                    t.getProgress(), t.getErrorContext(), t.getRetryCount());
+            return new TaskView(t.getId(), t.getTaskType(), t.getBizKey(), t.getStatus().name(),
+                    t.getProgress(), t.getErrorContext(), t.getRetryCount(), t.getPayload());
         }
     }
 }

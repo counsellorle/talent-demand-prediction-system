@@ -15,6 +15,8 @@ public class AsyncTask {
     private int progress;
     private String errorContext;
     private int retryCount;
+    /** 任务参数/结果摘要（JSON 文本，对应 V5 async_task.payload）。采集任务用它回传 runId 与计数。 */
+    private String payload;
     private final Date createdAt;
     private Date updatedAt;
 
@@ -37,6 +39,7 @@ public class AsyncTask {
     public int getProgress() { return progress; }
     public String getErrorContext() { return errorContext; }
     public int getRetryCount() { return retryCount; }
+    public String getPayload() { return payload; }
     public Date getCreatedAt() { return createdAt; }
     public Date getUpdatedAt() { return updatedAt; }
 
@@ -44,4 +47,5 @@ public class AsyncTask {
     public void setProgress(int progress) { this.progress = Math.max(0, Math.min(100, progress)); this.updatedAt = new Date(); }
     public void setErrorContext(String errorContext) { this.errorContext = errorContext; this.updatedAt = new Date(); }
     public void setRetryCount(int retryCount) { this.retryCount = retryCount; this.updatedAt = new Date(); }
+    public void setPayload(String payload) { this.payload = payload; this.updatedAt = new Date(); }
 }

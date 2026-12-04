@@ -63,6 +63,49 @@ export async function queryDeliveryCheck(): Promise<DeliveryCheck> {
   return unwrap(resp)
 }
 
+/** 新增课程（课程体系维护）。 */
+export interface CreateCoursePayload {
+  courseName: string
+  courseType?: string
+  description?: string
+}
+
+export async function createCourse(payload: CreateCoursePayload): Promise<Course> {
+  const resp = await http.post<ApiResponse<Course>>('/courses', payload)
+  return unwrap(resp)
+}
+
+/** 新增知识技能点（新建即 UNMAPPED，等待对齐）。 */
+export async function createKnowledgePoint(pointName: string, courseId: number): Promise<KnowledgePoint> {
+  const resp = await http.post<ApiResponse<KnowledgePoint>>('/knowledge-points', { pointName, courseId })
+  return unwrap(resp)
+}
+
+/** 知识点与技能分析结果对齐结果。 */
+export interface MappingDetail {
+  pointId: number
+  pointName: string
+  tagId: number | null
+  tagName: string | null
+  mappingStatus: 'MAPPED' | 'UNMAPPED'
+  note: string
+}
+
+export interface MappingReport {
+  mappedCount: number
+  unmappedCount: number
+  totalCount: number
+  tagLibrarySize: number
+  evidenceTotal: number
+  newTags?: number
+  details: MappingDetail[]
+}
+
+export async function mapKnowledgePoints(): Promise<MappingReport> {
+  const resp = await http.post<ApiResponse<MappingReport>>('/curriculum/knowledge-points/map', null)
+  return unwrap(resp)
+}
+
 /** 课程更新建议【REQ-14】【INV-10】 */
 export interface CourseUpdate {
   id: number

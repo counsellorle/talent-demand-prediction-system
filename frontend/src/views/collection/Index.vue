@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ElMessage } from 'element-plus'
 import {
-  listCollectionTasks, createCollectionTask, runCollectionTask, listCollectionRuns, getCollectionSummary,
-  type CollectionTask, type CollectionTaskMode, type CreateCollectionTaskPayload,
+  listCollectionTasks, createCollectionTask, runCollectionTask, getAsyncTask,
+  listCollectionRuns, getCollectionSummary,
+  type CollectionTask, type CreateCollectionTaskPayload,
   type CollectionRun, type CollectionSummary
 } from '@/api/collection'
 
 /**
- * M1/M7 数据采集：任务配置 + 真实执行 + 入库概览。
+ * M1/M7 数据采集：任务配置 + 异步真实执行 + 入库概览。
  * - 数据源支持 Excel/CSV 数据集（离线合法数据）与 HTTP JSON（后端白名单 + robots 检查）；
+ * - 执行改为异步（AC-28）：提交后返回 taskId，页面轮询进度，不再让 HTTP 连接干等十几秒；
  * - 执行结果如实展示抓取/入库/跳过/拒绝四类计数，失败原因不隐藏（AC-04/AC-29）；
  * - 三态显式：加载骨架、空态、错误态。
  */
@@ -38,6 +41,11 @@ const runningId = ref<number | null>(null)
 const predictAfter = ref(true)
 const lastRun = ref<CollectionRun | null>(null)
 const execError = ref<string | null>(null)
+
+/** 异步采集进度（AC-28）：taskId + 百分比 + 状态，轮询 /tasks/{id} 更新。 */
+const job = ref<{ taskId: number; progress: number; status: string } | null>(null)
+const jobRunning = computed(() => job.value !== null && runningId.value !== null)
+let pollTimer: ReturnType<typeof setTimeout> | null = null
 
 const historyVisible = ref(false)
 const historyLoading = ref(false)
@@ -153,15 +161,53 @@ async function execute(row: CollectionTask) {
   runningId.value = row.id
   execError.value = null
   lastRun.value = null
+  job.value = { taskId: 0, progress: 0, status: 'RUNNING' }
   try {
-    const run = await runCollectionTask(row.id, predictAfter.value)
-    lastRun.value = run
+    const submitted = await runCollectionTask(row.id, predictAfter.value)
+    job.value = { taskId: submitted.taskId, progress: submitted.progress ?? 0, status: submitted.status }
+    const finished = await pollJob(row.id, submitted.taskId)
+    if (finished.status !== 'DONE') {
+      execError.value = finished.errorContext || '采集失败（详见执行历史）'
+    } else {
+      const result = parsePayload(finished.payload)
+      const runs = await listCollectionRuns(row.id, 1)
+      lastRun.value = runs.length ? runs[0] : null
+      ElMessage.success(
+        `采集完成：入库 ${result.insertedCount ?? 0} 条，重复跳过 ${result.duplicateCount ?? 0} 条` +
+        (result.mappedPoints !== undefined ? `；知识点已对齐 ${result.mappedPoints} 项` : '')
+      )
+    }
     await load()
     await loadSummary()
   } catch (e) {
     execError.value = e instanceof Error ? e.message : '执行失败'
   } finally {
     runningId.value = null
+    job.value = null
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null }
+  }
+}
+
+/** 轮询异步任务，直到 DONE/FAILED（最长 10 分钟，超时显式报错而不是无限转圈）。 */
+async function pollJob(taskId: number, asyncTaskId: number) {
+  const deadline = Date.now() + 10 * 60 * 1000
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => { pollTimer = setTimeout(resolve, 1000) })
+    const task = await getAsyncTask(asyncTaskId)
+    job.value = { taskId: asyncTaskId, progress: task.progress, status: task.status }
+    if (task.status === 'DONE' || task.status === 'FAILED' || task.status === 'DEAD_LETTER') {
+      return task
+    }
+  }
+  throw new Error('采集执行超过 10 分钟仍未完成，请到执行历史核对结果（任务 ' + taskId + '）')
+}
+
+function parsePayload(payload: string | null): Record<string, number | string> {
+  if (!payload) return {}
+  try {
+    return JSON.parse(payload) as Record<string, number | string>
+  } catch {
+    return {}
   }
 }
 
@@ -207,6 +253,10 @@ function statusText(status: string) {
 onMounted(async () => {
   await Promise.all([load(), loadSummary()])
 })
+
+onUnmounted(() => {
+  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null }
+})
 </script>
 
 <template>
@@ -229,10 +279,15 @@ onMounted(async () => {
           <el-col :span="4"><div class="stat"><div class="stat-value">{{ summary.enterpriseCount ?? 0 }}</div><div class="stat-label">企业</div></div></el-col>
           <el-col :span="4"><div class="stat"><div class="stat-value">{{ summary.positionCount ?? 0 }}</div><div class="stat-label">岗位</div></div></el-col>
           <el-col :span="4"><div class="stat"><div class="stat-value">{{ summary.demandCount ?? 0 }}</div><div class="stat-label">招聘需求</div></div></el-col>
-          <el-col :span="4"><div class="stat"><div class="stat-value">{{ summary.skillCount ?? 0 }}</div><div class="stat-label">技能标签</div></div></el-col>
+          <el-col :span="4"><div class="stat"><div class="stat-value">{{ summary.skillCount ?? 0 }}</div><div class="stat-label">技能记录</div></div></el-col>
           <el-col :span="4"><div class="stat"><div class="stat-value">{{ summary.taskCount ?? 0 }}</div><div class="stat-label">采集任务</div></div></el-col>
           <el-col :span="4"><div class="stat"><div class="stat-value">{{ summary.runCount ?? 0 }}</div><div class="stat-label">执行次数</div></div></el-col>
         </el-row>
+        <p class="muted" style="margin-top: 8px">
+          技能标签库 {{ summary.skillTagCount ?? 0 }} 个（由采集数据聚合，供课程知识点对齐） ·
+          知识点 {{ summary.knowledgePointCount ?? 0 }} 个 ·
+          适配器 {{ (summary.adapters || []).join(' / ') }}
+        </p>
       </template>
       <el-skeleton v-else :rows="1" animated />
     </el-card>
@@ -253,6 +308,16 @@ onMounted(async () => {
 
       <el-alert v-if="execError" :title="`执行失败：${execError}`" type="error" show-icon
                 :closable="false" style="margin-bottom: 12px" />
+
+      <!-- 异步采集进度（AC-28）：提交即返回，进度条实时反映后台执行到哪一步 -->
+      <div v-if="jobRunning" class="job-box">
+        <div class="job-line">
+          <span>异步采集执行中</span>
+          <span class="muted">任务 #{{ job?.taskId || '—' }}</span>
+        </div>
+        <el-progress :percentage="job?.progress ?? 0" :stroke-width="10" striped striped-flow />
+        <p class="muted">页面可继续操作，完成后自动刷新数据概览；进度也会写入任务表，刷新页面不丢。</p>
+      </div>
 
       <el-alert v-if="lastRun" :type="lastRun.status === 'FAILED' ? 'error' : lastRun.status === 'PARTIAL' ? 'warning' : 'success'"
                 :closable="false" show-icon style="margin-bottom: 12px"
@@ -382,4 +447,6 @@ onMounted(async () => {
 .stat { text-align: center; padding: 8px 0; background: #F7F9FC; border-radius: 6px; }
 .stat-value { font-size: 22px; font-weight: 600; color: #303133; }
 .stat-label { font-size: 12px; color: #909399; margin-top: 2px; }
+.job-box { margin-bottom: 12px; padding: 10px 12px; background: #F7F9FC; border-radius: 6px; }
+.job-line { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
 </style>

@@ -13,6 +13,7 @@ import com.njivt.talent.collection.repository.InMemoryCollectionTaskRepository;
 import com.njivt.talent.collection.repository.JdbcCollectionRunRepository;
 import com.njivt.talent.collection.repository.JdbcCollectionTaskRepository;
 import com.njivt.talent.collection.service.CollectionExecutionService;
+import com.njivt.talent.collection.service.CollectionJobService;
 import com.njivt.talent.collection.service.CollectionRunner;
 import com.njivt.talent.collection.service.CollectionTaskService;
 import com.njivt.talent.collection.service.JdbcCollectionRunner;
@@ -121,5 +122,38 @@ public class CollectionConfig {
     @ConditionalOnProperty(name = "app.persistence", havingValue = "memory", matchIfMissing = true)
     public CollectionRunner unavailableCollectionRunner() {
         return new UnavailableCollectionRunner();
+    }
+
+    /**
+     * 采集后台线程池：核心 1 / 最大 2（同一时刻最多两批入库，避免把数据库打满），
+     * 队列 8，超出直接拒绝（由 CollectionJobService 转成 E400 明确提示，不无限堆积）。
+     * 线程为 daemon，容器停止时可退出，不阻塞关闭。
+     */
+    @Bean(name = "collectionJobExecutor", destroyMethod = "shutdown")
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public java.util.concurrent.ExecutorService collectionJobExecutor(
+            @Value("${app.collection.job-pool-size:2}") int poolSize,
+            @Value("${app.collection.job-queue-size:8}") int queueSize) {
+        final int size = Math.max(1, poolSize);
+        java.util.concurrent.ThreadFactory factory = runnable -> {
+            Thread thread = new Thread(runnable, "collection-job");
+            thread.setDaemon(true);
+            return thread;
+        };
+        return new java.util.concurrent.ThreadPoolExecutor(size, size, 60L, java.util.concurrent.TimeUnit.SECONDS,
+                new java.util.concurrent.ArrayBlockingQueue<Runnable>(Math.max(1, queueSize)),
+                factory, new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
+    public CollectionJobService collectionJobService(CollectionRunner runner,
+                                                     CollectionTaskRepository taskRepository,
+                                                     com.njivt.talent.prediction.service.AsyncTaskService asyncTasks,
+                                                     com.njivt.talent.ai.tag.service.SkillTagAggregationService tagAggregation,
+                                                     com.njivt.talent.curriculum.service.KnowledgePointMappingService mappingService,
+                                                     @org.springframework.beans.factory.annotation.Qualifier("collectionJobExecutor")
+                                                     java.util.concurrent.ExecutorService executor) {
+        return new CollectionJobService(runner, taskRepository, asyncTasks, tagAggregation, mappingService, executor);
     }
 }

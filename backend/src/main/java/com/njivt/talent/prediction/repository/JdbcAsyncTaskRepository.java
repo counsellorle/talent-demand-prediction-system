@@ -21,6 +21,7 @@ public class JdbcAsyncTaskRepository extends JdbcSupport implements AsyncTaskRep
         task.setProgress(rs.getInt("progress"));
         task.setErrorContext(rs.getString("error_context"));
         task.setRetryCount(rs.getInt("retry_count"));
+        task.setPayload(rs.getString("payload"));
         return task;
     };
 
@@ -31,16 +32,17 @@ public class JdbcAsyncTaskRepository extends JdbcSupport implements AsyncTaskRep
     @Override
     public AsyncTask save(AsyncTask task) {
         if (task.getId() == null) {
-            long id = insert("INSERT INTO async_task(task_type, biz_key, status, progress, error_context, retry_count)"
-                            + " VALUES(?,?,?,?,?,?)",
+            long id = insert("INSERT INTO async_task(task_type, biz_key, status, progress, error_context,"
+                            + " retry_count, payload) VALUES(?,?,?,?,?,?,?)",
                     task.getTaskType(), task.getBizKey(), task.getStatus().name(),
-                    task.getProgress(), task.getErrorContext(), task.getRetryCount());
+                    task.getProgress(), task.getErrorContext(), task.getRetryCount(), task.getPayload());
             task.setId(id);
             return task;
         }
-        update("UPDATE async_task SET status = ?, progress = ?, error_context = ?, retry_count = ? WHERE id = ?",
+        update("UPDATE async_task SET status = ?, progress = ?, error_context = ?, retry_count = ?, payload = ?"
+                        + " WHERE id = ?",
                 task.getStatus().name(), task.getProgress(), task.getErrorContext(),
-                task.getRetryCount(), task.getId());
+                task.getRetryCount(), task.getPayload(), task.getId());
         return task;
     }
 

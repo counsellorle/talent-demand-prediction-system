@@ -82,6 +82,12 @@ public class JdbcCollectionRunner implements CollectionRunner {
 
     @Override
     public CollectionRun run(Long taskId, Long operatorId, boolean predict) {
+        return run(taskId, operatorId, predict, CollectionProgressListener.NOOP);
+    }
+
+    @Override
+    public CollectionRun run(Long taskId, Long operatorId, boolean predict,
+                             CollectionProgressListener listener) {
         CollectionTask task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "采集任务不存在: " + taskId));
         if (isBlank(task.getLegalBasis())) {
@@ -89,6 +95,7 @@ public class JdbcCollectionRunner implements CollectionRunner {
                     "任务未填写合法性与合规使用说明（AC-03），拒绝执行采集");
         }
         CollectionSourceConfig config = CollectionSourceConfig.parse(task.getSourceConfig());
+        listener.onProgress(5, "校验任务配置与合法依据");
 
         CollectionRun run = new CollectionRun();
         run.setTaskId(taskId);
@@ -103,17 +110,22 @@ public class JdbcCollectionRunner implements CollectionRunner {
         taskRepository.save(task);
 
         try {
+            listener.onProgress(12, "抓取数据（" + config.getAdapter() + "）");
             FetchResult fetched = adapterRegistry.require(config.getAdapter()).fetch(config);
             run.setFetchedCount(fetched.getRawCount());
             run.setRejectedCount(fetched.getRejectedCount());
             run.setSourceRef(fetched.getSourceRef());
+            listener.onProgress(40, "归一化并去重（抓取 " + fetched.getRawCount() + " 条）");
 
             if (fetched.getRecords().isEmpty()) {
                 throw new IllegalStateException("数据源未返回可用记录：请检查表头字段，或用 columns 指定列映射");
             }
 
             final CollectionRun current = run;
-            IngestStats stats = transactionTemplate.execute(status -> ingest(current, task, fetched.getRecords()));
+            final CollectionProgressListener progress = listener;
+            IngestStats stats = transactionTemplate.execute(
+                    status -> ingest(current, task, fetched.getRecords(), progress));
+            listener.onProgress(95, "入库完成，正在收尾");
 
             run.setInsertedCount(stats.inserted);
             run.setDuplicateCount(stats.duplicate);
@@ -127,6 +139,7 @@ public class JdbcCollectionRunner implements CollectionRunner {
 
             if (predict) {
                 try {
+                    listener.onProgress(97, "用真实数据运行预测");
                     String dimension = predictFromData(run, task);
                     if (run.getErrorMessage() == null) {
                         run.setStatus("SUCCESS");
@@ -153,6 +166,7 @@ public class JdbcCollectionRunner implements CollectionRunner {
             task.setLastRunAt(new java.util.Date());
             task.setLastRunSummary(summary(run));
             taskRepository.save(task);
+            listener.onProgress(100, "采集完成：" + run.getStatus());
         }
         return run;
     }
@@ -166,7 +180,8 @@ public class JdbcCollectionRunner implements CollectionRunner {
 
     // ---------------------------------------------------------------- 入库
 
-    private IngestStats ingest(CollectionRun run, CollectionTask task, List<CollectedRecord> records) {
+    private IngestStats ingest(CollectionRun run, CollectionTask task, List<CollectedRecord> records,
+                               CollectionProgressListener listener) {
         IngestStats stats = new IngestStats();
         Timestamp now = new Timestamp(System.currentTimeMillis());
         String channel = isBlank(task.getSourceType()) ? "公开招聘数据集" : task.getSourceType();
@@ -188,9 +203,13 @@ public class JdbcCollectionRunner implements CollectionRunner {
             throw new IllegalStateException("没有通过校验的记录（缺少企业名称或岗位名称）");
         }
 
+        listener.onProgress(48, "企业入库（" + unique.size() + " 条去重记录）");
         Map<String, Long> enterpriseIds = upsertEnterprises(unique, channel, now, stats);
+        listener.onProgress(62, "岗位入库（企业 " + stats.entities + " 家）");
         Map<String, Long> positionIds = upsertPositions(unique, enterpriseIds, channel, now, stats);
+        listener.onProgress(76, "招聘需求入库（岗位 " + stats.positions + " 个）");
         insertDemands(unique, positionIds, channel, now, stats);
+        listener.onProgress(88, "技能抽取与入库（新增需求 " + stats.inserted + " 条）");
         insertSkills(unique, positionIds, channel, now, stats);
         recordQuality(run, unique.values(), stats);
         return stats;

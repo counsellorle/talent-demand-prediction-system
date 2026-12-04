@@ -62,6 +62,8 @@ export interface CollectionSummary {
   positionCount?: number
   demandCount?: number
   skillCount?: number
+  skillTagCount?: number
+  knowledgePointCount?: number
   taskCount?: number
   runCount?: number
   latestRun?: CollectionRun | null
@@ -80,12 +82,46 @@ export async function createCollectionTask(payload: CreateCollectionTaskPayload)
 }
 
 /**
- * 执行一次采集。大批量导入（上万行）可能耗时数十秒，故单独放宽超时；
- * 成功、部分成功、失败都由返回的 run.status 显式表达，不静默。
+ * 执行一次采集（异步，AC-28）。
+ * 提交后立即返回 taskId，进度通过 getAsyncTask 轮询；上万行导入不再占用 HTTP 连接。
  */
-export async function runCollectionTask(id: number, predict = false): Promise<CollectionRun> {
+export interface CollectionJob {
+  taskId: number
+  taskType: string
+  status: string
+  progress: number
+  pollUrl: string
+}
+
+export async function runCollectionTask(id: number, predict = false): Promise<CollectionJob> {
+  const resp = await http.post<ApiResponse<CollectionJob>>(`/collection/tasks/${id}/run`, null, {
+    params: { predict, async: true },
+    timeout: 20000
+  })
+  return unwrap(resp)
+}
+
+/** 异步任务进度（DONE 后 payload 内含 runId 与入库计数）。 */
+export interface AsyncTaskView {
+  id: number
+  taskType: string
+  bizKey: string
+  status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED' | 'DEAD_LETTER' | string
+  progress: number
+  errorContext: string | null
+  retryCount: number
+  payload: string | null
+}
+
+export async function getAsyncTask(taskId: number): Promise<AsyncTaskView> {
+  const resp = await http.get<ApiResponse<AsyncTaskView>>(`/tasks/${taskId}`)
+  return unwrap(resp)
+}
+
+/** 同步执行（脚本/联调用，会一直等到采集结束）。 */
+export async function runCollectionTaskSync(id: number, predict = false): Promise<CollectionRun> {
   const resp = await http.post<ApiResponse<CollectionRun>>(`/collection/tasks/${id}/run`, null, {
-    params: { predict },
+    params: { predict, async: false },
     timeout: 300000
   })
   return unwrap(resp)

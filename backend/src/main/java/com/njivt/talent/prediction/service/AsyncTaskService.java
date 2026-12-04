@@ -73,4 +73,11 @@ public class AsyncTaskService {
         t.setRetryCount(t.getRetryCount() + 1);
         repository.save(t);
     }
+
+    /** 记录任务结果摘要（JSON 文本），供前端在完成态回显 runId/入库计数等。 */
+    public void updatePayload(Long id, String payload) {
+        AsyncTask t = getById(id);
+        t.setPayload(payload);
+        repository.save(t);
+    }
 }

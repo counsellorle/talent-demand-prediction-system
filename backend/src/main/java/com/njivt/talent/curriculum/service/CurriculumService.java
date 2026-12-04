@@ -47,13 +47,84 @@ public class CurriculumService {
         return courses.findAll();
     }
 
+    /**
+     * 新增课程（页面维护入口）。
+     * 课程名在同一体系内唯一，重名直接拒绝而不是静默改写已有课程。
+     */
+    public Course createCourse(String courseName, String courseType, String description) {
+        String name = courseName == null ? "" : courseName.trim();
+        if (name.isEmpty()) {
+            throw new com.njivt.talent.common.exception.BusinessException(
+                    com.njivt.talent.common.exception.ErrorCode.VALIDATION_ERROR, "课程名称不能为空");
+        }
+        for (Course existing : courses.findAll()) {
+            if (name.equals(existing.getCourseName())) {
+                throw new com.njivt.talent.common.exception.BusinessException(
+                        com.njivt.talent.common.exception.ErrorCode.VALIDATION_ERROR,
+                        "课程已存在：" + name);
+            }
+        }
+        Course course = new Course();
+        course.setCourseName(name);
+        course.setCourseType(courseType == null || courseType.trim().isEmpty() ? "专业核心课" : courseType.trim());
+        course.setDescription(description);
+        course.setStatus("ACTIVE");
+        courses.save(course);
+        return course;
+    }
+
+    /**
+     * 新增知识技能点。新建即 UNMAPPED（AC-18：不预设映射，须由技能分析结果回填）。
+     */
+    public KnowledgePoint createKnowledgePoint(String pointName, Long courseId) {
+        String name = pointName == null ? "" : pointName.trim();
+        if (name.isEmpty() || courseId == null) {
+            throw new com.njivt.talent.common.exception.BusinessException(
+                    com.njivt.talent.common.exception.ErrorCode.VALIDATION_ERROR,
+                    "知识点名称与所属课程均为必填");
+        }
+        boolean courseExists = false;
+        for (Course c : courses.findAll()) {
+            if (courseId.equals(c.getId())) {
+                courseExists = true;
+                break;
+            }
+        }
+        if (!courseExists) {
+            throw new com.njivt.talent.common.exception.BusinessException(
+                    com.njivt.talent.common.exception.ErrorCode.NOT_FOUND, "课程不存在: " + courseId);
+        }
+        for (KnowledgePoint existing : points.findAll()) {
+            if (name.equals(existing.getPointName()) && courseId.equals(existing.getCourseId())) {
+                throw new com.njivt.talent.common.exception.BusinessException(
+                        com.njivt.talent.common.exception.ErrorCode.VALIDATION_ERROR,
+                        "该课程下已存在同名知识点：" + name);
+            }
+        }
+        KnowledgePoint point = new KnowledgePoint();
+        point.setPointName(name);
+        point.setCourseId(courseId);
+        point.setTagId(null);
+        point.setMappingStatus("UNMAPPED");
+        point.setMappingNote("新建知识点，尚未与技能分析结果对齐");
+        points.save(point);
+        return point;
+    }
+
     /** T-037/AC-18：知识技能点列表，映射状态按技能标签库实时判定（不以空映射冒充）。 */
     public List<KnowledgePointView> listKnowledgePoints() {
         List<KnowledgePointView> views = new ArrayList<>();
         for (KnowledgePoint p : points.findAll()) {
             boolean mapped = p.getTagId() != null && tagExists.test(p.getTagId());
             String status = mapped ? "MAPPED" : "UNMAPPED";
-            String note = mapped ? null : "技能标签不存在或未关联，无法与技能分析结果衔接";
+            String note;
+            if (mapped) {
+                note = p.getMappingNote() == null || p.getMappingNote().trim().isEmpty()
+                        ? "已关联技能标签 #" + p.getTagId() : p.getMappingNote();
+            } else {
+                note = p.getMappingNote() == null || p.getMappingNote().trim().isEmpty()
+                        ? "技能标签不存在或未关联，无法与技能分析结果衔接" : p.getMappingNote();
+            }
             views.add(new KnowledgePointView(p.getId(), p.getPointName(), p.getCourseId(),
                     p.getTagId(), status, note));
         }

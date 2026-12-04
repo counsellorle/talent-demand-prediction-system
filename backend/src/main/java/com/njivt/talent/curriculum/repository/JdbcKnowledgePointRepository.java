@@ -20,6 +20,7 @@ public class JdbcKnowledgePointRepository extends JdbcSupport implements Knowled
         point.setCourseId(rs.getLong("course_id"));
         point.setTagId(rs.getObject("tag_id") == null ? null : rs.getLong("tag_id"));
         point.setMappingStatus(rs.getString("mapping_status"));
+        point.setMappingNote(rs.getString("mapping_note"));
         return point;
     };
 
@@ -37,15 +38,17 @@ public class JdbcKnowledgePointRepository extends JdbcSupport implements Knowled
         String mappingStatus = point.getMappingStatus() == null
                 ? (point.getTagId() == null ? "UNMAPPED" : "MAPPED") : point.getMappingStatus();
         if (point.getId() == null) {
-            long id = insert("INSERT INTO knowledge_point(point_name, course_id, tag_id, mapping_status)"
-                            + " VALUES(?,?,?,?)",
-                    point.getPointName(), point.getCourseId(), point.getTagId(), mappingStatus);
+            long id = insert("INSERT INTO knowledge_point(point_name, course_id, tag_id, mapping_status, mapping_note)"
+                            + " VALUES(?,?,?,?,?)",
+                    point.getPointName(), point.getCourseId(), point.getTagId(), mappingStatus,
+                    point.getMappingNote());
             point.setId(id);
             point.setMappingStatus(mappingStatus);
             return;
         }
-        update("UPDATE knowledge_point SET point_name = ?, course_id = ?, tag_id = ?, mapping_status = ?"
-                        + " WHERE id = ?",
-                point.getPointName(), point.getCourseId(), point.getTagId(), mappingStatus, point.getId());
+        update("UPDATE knowledge_point SET point_name = ?, course_id = ?, tag_id = ?, mapping_status = ?,"
+                        + " mapping_note = ? WHERE id = ?",
+                point.getPointName(), point.getCourseId(), point.getTagId(), mappingStatus,
+                point.getMappingNote(), point.getId());
     }
 }

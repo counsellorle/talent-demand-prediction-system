@@ -2,6 +2,7 @@ package com.njivt.talent.curriculum.config;
 
 import com.njivt.talent.ai.tag.domain.SkillTag;
 import com.njivt.talent.ai.tag.repository.SkillTagRepository;
+import com.njivt.talent.ai.tag.service.SkillEvidenceRepository;
 import com.njivt.talent.curriculum.repository.AdjustmentRepository;
 import com.njivt.talent.curriculum.repository.CourseRepository;
 import com.njivt.talent.curriculum.repository.CourseUpdateRepository;
@@ -24,6 +25,7 @@ import com.njivt.talent.curriculum.service.AdjustmentService;
 import com.njivt.talent.curriculum.service.AnnualReportService;
 import com.njivt.talent.curriculum.service.CourseUpdateService;
 import com.njivt.talent.curriculum.service.CurriculumService;
+import com.njivt.talent.curriculum.service.KnowledgePointMappingService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -88,6 +90,13 @@ public class CurriculumConfig {
     public CurriculumService curriculumService(CourseRepository courses, KnowledgePointRepository points,
                                                ProjectCaseRepository cases, Predicate<Long> skillTagExists) {
         return new CurriculumService(courses, points, cases, skillTagExists);
+    }
+
+    /** 知识点 ↔ 技能标签对齐（AC-18）：依据真实采集到的技能证据，未命中保持 UNMAPPED。 */
+    @Bean
+    public KnowledgePointMappingService knowledgePointMappingService(
+            KnowledgePointRepository points, SkillTagRepository tags, SkillEvidenceRepository evidence) {
+        return new KnowledgePointMappingService(points, tags, evidence);
     }
 
     @Bean

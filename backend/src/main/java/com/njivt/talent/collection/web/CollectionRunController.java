@@ -4,6 +4,7 @@ import com.njivt.talent.collection.adapter.TabularRecordMapper;
 import com.njivt.talent.collection.domain.CollectionRun;
 import com.njivt.talent.collection.domain.CollectionTask;
 import com.njivt.talent.collection.repository.CollectionRunRepository;
+import com.njivt.talent.collection.service.CollectionJobService;
 import com.njivt.talent.collection.service.CollectionRunner;
 import com.njivt.talent.collection.service.CollectionTaskService;
 import com.njivt.talent.common.log.TraceContext;
@@ -33,23 +34,32 @@ public class CollectionRunController {
     private final CollectionRunner runner;
     private final CollectionTaskService taskService;
     private final CollectionRunRepository runRepository;
+    private final CollectionJobService jobService; // 仅 jdbc 模式存在（异步执行）
     private final org.springframework.jdbc.core.JdbcTemplate jdbc; // 仅持久化模式可用，summary 用
 
     public CollectionRunController(CollectionRunner runner,
                                    CollectionTaskService taskService,
                                    CollectionRunRepository runRepository,
+                                   org.springframework.beans.factory.ObjectProvider<CollectionJobService> jobProvider,
                                    org.springframework.beans.factory.ObjectProvider<org.springframework.jdbc.core.JdbcTemplate> jdbcProvider) {
         this.runner = runner;
         this.taskService = taskService;
         this.runRepository = runRepository;
+        this.jobService = jobProvider.getIfAvailable();
         this.jdbc = jdbcProvider.getIfAvailable();
     }
 
+    /**
+     * 执行一次采集。
+     * 默认异步（AC-28）：立即返回 taskId，前端轮询 /api/v1/tasks/{taskId} 看进度；
+     * 显式传 async=false 时退回同步执行并直接返回 run（脚本/联调用）。
+     */
     @PostMapping("/tasks/{id}/run")
-    public ApiResponse<CollectionRun> run(@PathVariable Long id,
-                                          @RequestParam(name = "predict", defaultValue = "false") boolean predict,
-                                          @RequestParam(name = "operatorId", required = false) Long operatorId,
-                                          javax.servlet.http.HttpServletRequest request) {
+    public ApiResponse<?> run(@PathVariable Long id,
+                              @RequestParam(name = "predict", defaultValue = "false") boolean predict,
+                              @RequestParam(name = "async", defaultValue = "true") boolean async,
+                              @RequestParam(name = "operatorId", required = false) Long operatorId,
+                              javax.servlet.http.HttpServletRequest request) {
         Long user = operatorId;
         if (user == null) {
             Object fromToken = request.getAttribute("userId");
@@ -57,7 +67,26 @@ public class CollectionRunController {
                 user = ((Number) fromToken).longValue();
             }
         }
-        return ApiResponse.ok(runner.run(id, user, predict), TraceContext.get());
+        if (!async) {
+            return ApiResponse.ok(runner.run(id, user, predict), TraceContext.get());
+        }
+        if (jobService == null) {
+            return ApiResponse.fail("E400",
+                    "当前为内存模式（APP_PERSISTENCE=memory），异步采集需要落库，请以 APP_PERSISTENCE=jdbc 启动后端",
+                    TraceContext.get());
+        }
+        try {
+            com.njivt.talent.prediction.domain.AsyncTask task = jobService.submit(id, user, predict);
+            Map<String, Object> data = new LinkedHashMap<String, Object>();
+            data.put("taskId", task.getId());
+            data.put("taskType", task.getTaskType());
+            data.put("status", task.getStatus().name());
+            data.put("progress", task.getProgress());
+            data.put("pollUrl", "/api/v1/tasks/" + task.getId());
+            return ApiResponse.ok(data, TraceContext.get());
+        } catch (com.njivt.talent.common.exception.BusinessException e) {
+            return ApiResponse.fail(e.getErrorCode().getCode(), e.getMessage(), TraceContext.get());
+        }
     }
 
     @GetMapping("/tasks/{id}/runs")
@@ -84,6 +113,8 @@ public class CollectionRunController {
         data.put("positionCount", countOf("position"));
         data.put("demandCount", countOf("recruitment_demand"));
         data.put("skillCount", countOf("skill"));
+        data.put("skillTagCount", countOf("skill_tag"));
+        data.put("knowledgePointCount", countOf("knowledge_point"));
         data.put("taskCount", countOf("collection_task"));
         data.put("runCount", countOf("collection_run"));
         data.put("latestRun", runRepository.findRecent(null, 1).isEmpty()

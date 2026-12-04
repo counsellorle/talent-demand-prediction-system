@@ -2,7 +2,6 @@ package com.njivt.talent.ai.tag.repository;
 
 import com.njivt.talent.ai.tag.domain.SkillTag;
 import com.njivt.talent.ai.tag.domain.TagStatus;
-import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,9 +10,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * 内存标签仓储（默认，无 MySQL 环境）。按 id 存储，保留插入顺序。
+ * 内存标签仓储（app.persistence=memory，无 MySQL 环境）。
+ * 注意：不再用 @Component 自动注册，改由 TagConfig 按 app.persistence 条件装配，
+ * 否则 JDBC 模式下会同时存在两个 SkillTagRepository 导致启动冲突。
  */
-@Component
 public class InMemorySkillTagRepository implements SkillTagRepository {
 
     private final ConcurrentHashMap<Long, SkillTag> store = new ConcurrentHashMap<>();

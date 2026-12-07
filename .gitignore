@@ -20,6 +20,9 @@ frontend/probe.mjs
 # 工作记忆与本地工具数据
 .workbuddy/
 
+# 会话导出产物（含历史操作细节，即使已脱敏也不入库）
+session-exports/
+
 # M6 部署真实凭据与备份产物（仅提交 .example）
 deploy/.env
 deploy/backup/backup.conf

@@ -115,6 +115,31 @@ class RbacPolicyTest {
         assertFalse(policy.hasPermission(Role.DATA_ANALYST, Permission.BUSINESS_DATA_APPROVE));
     }
 
+    // ---------- REQ-16：编制流程必须能走到「导出」 ----------
+    @Test
+    void req16_报告编制者必须能导出报告() {
+        assertTrue(policy.hasPermission(Role.DATA_ANALYST, Permission.REPORT_COMPILE),
+                "数据分析员负责报告编制（spec 4.2）");
+        assertTrue(policy.hasPermission(Role.DATA_ANALYST, Permission.REPORT_EXPORT),
+                "REQ-16 关键流程含「导出」一步，编制者必须能导出，否则流程断在最后一步");
+    }
+
+    @Test
+    void req16_报告导出与资源下载是两项独立权限() {
+        // 报告导出不等于课程/项目资源下载（spec 4.2 教师条的"资源下载"指后者）
+        assertNotEquals(Permission.REPORT_EXPORT, Permission.RESOURCE_DOWNLOAD);
+        assertFalse(policy.hasPermission(Role.DATA_ANALYST, Permission.RESOURCE_DOWNLOAD),
+                "数据分析员不应因导出报告而获得课程/项目资源下载");
+    }
+
+    @Test
+    void req16_三员不持有报告导出权限() {
+        for (Role role : new Role[]{Role.SYSTEM_ADMIN, Role.SECURITY_ADMIN, Role.AUDITOR}) {
+            assertFalse(policy.hasPermission(role, Permission.REPORT_EXPORT),
+                    "三员分立：业务报告导出不属管理/审计职责: " + role);
+        }
+    }
+
     @Test
     void 数据范围三维模型可查询() {
         assertEquals(DataScope.SYSTEM_CONFIG, policy.dataScopeOf(Role.SYSTEM_ADMIN, Permission.SYSTEM_CONFIG));

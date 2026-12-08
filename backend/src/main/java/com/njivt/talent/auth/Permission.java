@@ -28,6 +28,12 @@ public enum Permission {
     QUALITY_MANAGE("数据质量管理", true),
     TAG_CORRECT("标签校正", true),
     REPORT_COMPILE("报告编制", true),
+    /**
+     * REQ-16 关键流程「汇总依据 → 编制 → 导出 → 归档」的第 3 步。
+     * 与 RESOURCE_DOWNLOAD 分开：后者是课程/项目资源下载（spec 4.2 教师条），
+     * 报告导出是编制流程的收尾动作，编制者必须能导出自己的成果。
+     */
+    REPORT_EXPORT("报告导出", false),
     ANALYSIS_VIEW("分析结果查看", false),
     PREDICTION_VIEW("预测结果查看", false),
     RESOURCE_DOWNLOAD("资源下载", false);

@@ -119,7 +119,7 @@ public final class EndpointAccessPolicy {
 
         // ---------------- 报告 ----------------
         requires("GET", "^/api/v1/reports$", Permission.ANALYSIS_VIEW);
-        requires("GET", "^/api/v1/reports/\\d+/download$", Permission.RESOURCE_DOWNLOAD);
+        requires("GET", "^/api/v1/reports/\\d+/download$", Permission.REPORT_EXPORT);
         requires("GET", "^/api/v1/reports/annual/\\d+$", Permission.ANALYSIS_VIEW);
         requires("POST", "^/api/v1/reports$", Permission.REPORT_COMPILE);
         requires("POST", "^/api/v1/reports/annual/generate$", Permission.REPORT_COMPILE);

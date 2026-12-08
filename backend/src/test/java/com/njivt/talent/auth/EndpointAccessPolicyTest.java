@@ -76,7 +76,7 @@ class EndpointAccessPolicyTest {
                 EndpointAccessPolicy.decide("POST", "/api/v1/reports").getPermission());
         assertEquals(Permission.REPORT_COMPILE,
                 EndpointAccessPolicy.decide("POST", "/api/v1/reports/annual/generate").getPermission());
-        assertEquals(Permission.RESOURCE_DOWNLOAD,
+        assertEquals(Permission.REPORT_EXPORT,
                 EndpointAccessPolicy.decide("GET", "/api/v1/reports/9/download").getPermission());
     }
 

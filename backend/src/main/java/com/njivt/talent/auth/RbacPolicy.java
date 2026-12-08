@@ -44,23 +44,25 @@ public class RbacPolicy {
         rolePermissions.put(Role.AUDITOR, EnumSet.of(Permission.AUDIT_LOG_VIEW, Permission.AUDIT_EXPORT));
         roleDefaultScope.put(Role.AUDITOR, DataScope.AUDIT_LOG);
 
-        // 专业负责人：分析/预测查看、课程审批、调整建议确认、资源下载
+        // 专业负责人：分析/预测查看、课程审批、调整建议确认、资源下载；报告需审阅确认，故可导出
         rolePermissions.put(Role.PROFESSIONAL_LEAD, EnumSet.of(
                 Permission.ANALYSIS_VIEW, Permission.PREDICTION_VIEW,
                 Permission.COURSE_UPDATE_APPROVE, Permission.ADJUSTMENT_CONFIRM,
-                Permission.BUSINESS_DATA_APPROVE, Permission.RESOURCE_DOWNLOAD));
+                Permission.BUSINESS_DATA_APPROVE, Permission.RESOURCE_DOWNLOAD,
+                Permission.REPORT_EXPORT));
         roleDefaultScope.put(Role.PROFESSIONAL_LEAD, DataScope.BUSINESS_DATA);
 
-        // 教师：技能与趋势查询、资源下载、建议提交
+        // 教师：技能与趋势查询、资源下载、建议提交；报告可导出（与原有资源下载能力对齐）
         rolePermissions.put(Role.TEACHER, EnumSet.of(
                 Permission.ANALYSIS_VIEW, Permission.PREDICTION_VIEW,
-                Permission.RESOURCE_DOWNLOAD, Permission.COURSE_UPDATE_SUBMIT));
+                Permission.RESOURCE_DOWNLOAD, Permission.COURSE_UPDATE_SUBMIT,
+                Permission.REPORT_EXPORT));
         roleDefaultScope.put(Role.TEACHER, DataScope.OWN_UNIT);
 
-        // 数据分析员：采集配置、质量管理、标签校正、报告编制；可查看大模型用量（只读，不配密钥）
+        // 数据分析员：采集配置、质量管理、标签校正、报告编制与导出；可查看大模型用量（只读，不配密钥）
         rolePermissions.put(Role.DATA_ANALYST, EnumSet.of(
                 Permission.COLLECTION_CONFIG, Permission.QUALITY_MANAGE,
-                Permission.TAG_CORRECT, Permission.REPORT_COMPILE,
+                Permission.TAG_CORRECT, Permission.REPORT_COMPILE, Permission.REPORT_EXPORT,
                 Permission.ANALYSIS_VIEW, Permission.PREDICTION_VIEW,
                 Permission.AI_USAGE_VIEW));
         roleDefaultScope.put(Role.DATA_ANALYST, DataScope.AUTHORIZED_RAW);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage } from 'element-plus/es/components/message/index.mjs'
 import {
   listCollectionTasks, getCollectionSummary, runCollectionTask, getAsyncTask, listCollectionRuns,
   createCollectionTask, getImportLimits, uploadDataset,

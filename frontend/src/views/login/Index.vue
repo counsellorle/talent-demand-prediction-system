@@ -2,7 +2,7 @@
 // M6 / T-053/054：登录页。令牌仅存内存（ADR-04），不落 localStorage、不进 URL。
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage } from 'element-plus/es/components/message/index.mjs'
 import { login } from '@/api/auth'
 import { errorText } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'

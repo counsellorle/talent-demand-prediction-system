@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage } from 'element-plus/es/components/message/index.mjs'
 import {
   generateReport, queryReports, downloadReport,
   type ReportRecord, type ReportFormat
@@ -204,13 +204,13 @@ onBeforeUnmount(stopPolling)
           <div v-if="latest.failMessage" class="fail">{{ latest.failMessage }}</div>
         </div>
         <div class="featured-actions">
-          <template v-if="formatsOf(latest).length && can('RESOURCE_DOWNLOAD')">
+          <template v-if="formatsOf(latest).length && can('REPORT_EXPORT')">
             <el-button v-for="f in formatsOf(latest)" :key="f" type="primary" plain size="small"
                        :loading="downloading === `${latest.id}-${f}`" @click="download(latest, f)">
               <AppIcon name="download" :size="13" style="margin-right: 4px" />{{ formatLabel(f) }}
             </el-button>
           </template>
-          <span v-else class="muted">{{ formatsOf(latest).length ? '当前角色无下载权限' : '暂无可下载文件' }}</span>
+          <span v-else class="muted">{{ formatsOf(latest).length ? '当前角色无报告导出权限' : '暂无可下载文件' }}</span>
         </div>
       </div>
     </SectionCard>
@@ -231,13 +231,13 @@ onBeforeUnmount(stopPolling)
         <el-table-column prop="generatedAt" label="生成时间" width="170" />
         <el-table-column label="下载" min-width="220">
           <template #default="{ row }">
-            <template v-if="formatsOf(row).length && can('RESOURCE_DOWNLOAD')">
+            <template v-if="formatsOf(row).length && can('REPORT_EXPORT')">
               <el-button v-for="f in formatsOf(row)" :key="f" link type="primary" size="small"
                          :loading="downloading === `${row.id}-${f}`" @click="download(row, f)">
                 {{ formatLabel(f) }}
               </el-button>
             </template>
-            <span v-else class="muted">{{ formatsOf(row).length ? '无下载权限' : '—' }}</span>
+            <span v-else class="muted">{{ formatsOf(row).length ? '无导出权限' : '—' }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="failMessage" label="失败原因" min-width="160" show-overflow-tooltip />

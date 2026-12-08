@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus/es/components/message/index.mjs'
+import { ElMessageBox } from 'element-plus/es/components/message-box/index.mjs'
 import {
   queryAuditLogs, exportAuditLogs, queryRoles, queryAccounts, createAccount, updateAccount, deleteAccount,
   type AuditLog, type AccountRecord

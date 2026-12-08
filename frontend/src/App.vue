@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus/es/components/message-box/index.mjs'
 import { logout } from '@/api/auth'
 import { getAccessRoles, getAuthUsername } from '@/api/client'
 import { canAny, permsFor, PAGE_ACCESS, Permission } from '@/utils/perm'

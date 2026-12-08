@@ -7,11 +7,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -53,11 +51,10 @@ public class AuthController {
                 TraceContext.get());
     }
 
-    /** 用户管理：仅系统管理员可见（USER_MANAGE）。角色来源优先 JWT 注入属性。 */
+    /** 用户管理：仅系统管理员可见（USER_MANAGE）。角色只认 JWT 注入属性（AC-31）。 */
     @GetMapping("/users")
-    public ApiResponse<?> users(@RequestParam(name = "role", required = false) String roleName,
-                                javax.servlet.http.HttpServletRequest request) {
-        Role role = resolveRole(roleName, request);
+    public ApiResponse<?> users(javax.servlet.http.HttpServletRequest request) {
+        Role role = RequestRoles.roleOf(request);
         rbac.assertPermission(role, Permission.USER_MANAGE);
         // 账号来源为 AUTH_ACCOUNTS（生产可替换为统一认证），只返回用户名/角色/状态，绝不回传口令摘要
         List<java.util.Map<String, Object>> views = new ArrayList<java.util.Map<String, Object>>();
@@ -74,31 +71,14 @@ public class AuthController {
 
     /** 角色管理：系统管理员或安全管理员可见。 */
     @GetMapping("/roles")
-    public ApiResponse<?> roles(@RequestParam(name = "role", required = false) String roleName,
-                                javax.servlet.http.HttpServletRequest request) {
-        Role role = resolveRole(roleName, request);
+    public ApiResponse<?> roles(javax.servlet.http.HttpServletRequest request) {
+        Role role = RequestRoles.roleOf(request);
         if (role != Role.SYSTEM_ADMIN && role != Role.SECURITY_ADMIN) {
             rbac.assertPermission(role, Permission.SECURITY_POLICY_CONFIG);
         }
         List<String> names = new ArrayList<>();
         for (Role r : Role.values()) names.add(r.name() + ":" + r.getLabel());
         return ApiResponse.ok(names, TraceContext.get());
-    }
-
-    /** 角色解析：优先 JWT 注入的可信角色，回退请求参数（兼容无过滤器联调）。 */
-    private Role resolveRole(String roleName, javax.servlet.http.HttpServletRequest request) {
-        Object roles = request.getAttribute(JwtAuthFilter.ROLES_ATTRIBUTE);
-        if (roles instanceof java.util.Collection && !((java.util.Collection<?>) roles).isEmpty()) {
-            Object first = ((java.util.Collection<?>) roles).iterator().next();
-            try { return Role.parse(String.valueOf(first)); }
-            catch (IllegalArgumentException e) { return null; }
-        }
-        return parse(roleName);
-    }
-
-    private Role parse(String roleName) {
-        try { return Role.parse(roleName); }
-        catch (IllegalArgumentException e) { return null; }
     }
 
     public static class LoginRequest {

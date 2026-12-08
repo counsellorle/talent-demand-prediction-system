@@ -40,7 +40,8 @@ class AuditApiTest {
     @Test
     void ac25_审计员可查全量日志() throws Exception {
         mvc.perform(get("/api/v1/audit/logs")
-                        .param("role", "AUDITOR")
+                        .requestAttr(com.njivt.talent.auth.JwtAuthFilter.ROLES_ATTRIBUTE,
+                                java.util.Collections.singletonList("AUDITOR"))
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("0"))
@@ -50,7 +51,8 @@ class AuditApiTest {
     @Test
     void ac25_非审计角色查日志被拒绝() throws Exception {
         mvc.perform(get("/api/v1/audit/logs")
-                        .param("role", "TEACHER")
+                        .requestAttr(com.njivt.talent.auth.JwtAuthFilter.ROLES_ATTRIBUTE,
+                                java.util.Collections.singletonList("TEACHER"))
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("E403"));
     }
@@ -58,10 +60,18 @@ class AuditApiTest {
     @Test
     void ac25_审计员可导出报表() throws Exception {
         mvc.perform(post("/api/v1/audit/export")
-                        .param("role", "AUDITOR")
+                        .requestAttr(com.njivt.talent.auth.JwtAuthFilter.ROLES_ATTRIBUTE,
+                                java.util.Collections.singletonList("AUDITOR"))
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("AUTH_LOGIN")));
+    }
+
+    /** P0 回归：审计角色同样不能靠 ?role= 伪造（AC-31）。 */
+    @Test
+    void ac25_审计角色不可通过请求参数伪造() throws Exception {
+        mvc.perform(get("/api/v1/audit/logs").param("role", "AUDITOR"))
+                .andExpect(jsonPath("$.code").value("E403"));
     }
 
     @Test

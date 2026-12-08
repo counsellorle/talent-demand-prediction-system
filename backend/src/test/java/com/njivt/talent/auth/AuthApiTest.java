@@ -60,15 +60,27 @@ class AuthApiTest {
 
     @Test
     void 用户与角色查询按RBAC授权() throws Exception {
-        mvc.perform(get("/api/v1/users").param("role", "SYSTEM_ADMIN"))
+        mvc.perform(get("/api/v1/users")
+                        .requestAttr(JwtAuthFilter.ROLES_ATTRIBUTE, java.util.Collections.singletonList("SYSTEM_ADMIN")))
                 .andExpect(jsonPath("$.code").value("0"));
-        mvc.perform(get("/api/v1/roles").param("role", "AUDITOR"))
+        mvc.perform(get("/api/v1/roles")
+                        .requestAttr(JwtAuthFilter.ROLES_ATTRIBUTE, java.util.Collections.singletonList("AUDITOR")))
+                .andExpect(jsonPath("$.code").value("E403"));
+    }
+
+    /** P0 回归：角色只认 JWT 注入属性，?role= 不能再伪造（AC-31）。 */
+    @Test
+    void 角色不能通过请求参数伪造() throws Exception {
+        mvc.perform(get("/api/v1/users").param("role", "SYSTEM_ADMIN"))
+                .andExpect(jsonPath("$.code").value("E403"));
+        mvc.perform(get("/api/v1/roles").param("role", "SECURITY_ADMIN"))
                 .andExpect(jsonPath("$.code").value("E403"));
     }
 
     @Test
     void 用户列表返回脱敏账号且不含口令() throws Exception {
-        mvc.perform(get("/api/v1/users").param("role", "SYSTEM_ADMIN"))
+        mvc.perform(get("/api/v1/users")
+                        .requestAttr(JwtAuthFilter.ROLES_ATTRIBUTE, java.util.Collections.singletonList("SYSTEM_ADMIN")))
                 .andExpect(jsonPath("$.code").value("0"))
                 .andExpect(jsonPath("$.data[0].username").value("admin"))
                 .andExpect(jsonPath("$.data[0].role").value("SYSTEM_ADMIN"))

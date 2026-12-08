@@ -7,6 +7,7 @@ import com.njivt.talent.audit.AuditService;
 import com.njivt.talent.auth.JwtAuthFilter;
 import com.njivt.talent.auth.Permission;
 import com.njivt.talent.auth.RbacPolicy;
+import com.njivt.talent.auth.RequestRoles;
 import com.njivt.talent.auth.Role;
 import com.njivt.talent.common.exception.BusinessException;
 import com.njivt.talent.common.exception.ErrorCode;
@@ -22,7 +23,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,9 +64,8 @@ public class AiAdminController {
     @GetMapping("/overview")
     public ApiResponse<Map<String, Object>> overview(
             @RequestParam(name = "days", defaultValue = "30") int days,
-            @RequestParam(name = "role", required = false) String roleName,
             javax.servlet.http.HttpServletRequest request) {
-        Role role = resolveRole(roleName, request);
+        Role role = RequestRoles.roleOf(request);
         boolean canConfig = rbac.hasPermission(role, Permission.AI_CONFIG);
         boolean canView = canConfig || rbac.hasPermission(role, Permission.AI_USAGE_VIEW);
         if (!canView) {
@@ -81,17 +80,15 @@ public class AiAdminController {
     }
 
     @GetMapping("/providers")
-    public ApiResponse<List<AiProvider>> providers(@RequestParam(name = "role", required = false) String roleName,
-                                                   javax.servlet.http.HttpServletRequest request) {
-        requireConfig(roleName, request);
+    public ApiResponse<List<AiProvider>> providers(javax.servlet.http.HttpServletRequest request) {
+        requireConfig(request);
         return ApiResponse.ok(settings.listMasked(), TraceContext.get());
     }
 
     @PostMapping("/providers")
     public ApiResponse<AiProvider> create(@RequestBody AiProvider req,
-                                          @RequestParam(name = "role", required = false) String roleName,
                                           javax.servlet.http.HttpServletRequest request) {
-        requireConfig(roleName, request);
+        requireConfig(request);
         if (req == null) throw new BusinessException(ErrorCode.VALIDATION_ERROR, "请求体不能为空");
         AiProvider created = settings.create(req);
         audit.record(actor(request), "AI_PROVIDER_CREATE",
@@ -101,9 +98,8 @@ public class AiAdminController {
 
     @PutMapping("/providers/{id}")
     public ApiResponse<AiProvider> update(@PathVariable Long id, @RequestBody AiProvider req,
-                                          @RequestParam(name = "role", required = false) String roleName,
                                           javax.servlet.http.HttpServletRequest request) {
-        requireConfig(roleName, request);
+        requireConfig(request);
         if (req == null) throw new BusinessException(ErrorCode.VALIDATION_ERROR, "请求体不能为空");
         AiProvider updated = settings.update(id, req);
         audit.record(actor(request), "AI_PROVIDER_UPDATE",
@@ -113,9 +109,8 @@ public class AiAdminController {
 
     @PostMapping("/providers/{id}/default")
     public ApiResponse<AiProvider> setDefault(@PathVariable Long id,
-                                              @RequestParam(name = "role", required = false) String roleName,
                                               javax.servlet.http.HttpServletRequest request) {
-        requireConfig(roleName, request);
+        requireConfig(request);
         AiProvider p = settings.setDefault(id);
         audit.record(actor(request), "AI_PROVIDER_DEFAULT", "切换生效大模型配置为 " + p.getName(), "success");
         return ApiResponse.ok(p, TraceContext.get());
@@ -123,9 +118,8 @@ public class AiAdminController {
 
     @DeleteMapping("/providers/{id}")
     public ApiResponse<String> delete(@PathVariable Long id,
-                                      @RequestParam(name = "role", required = false) String roleName,
                                       javax.servlet.http.HttpServletRequest request) {
-        requireConfig(roleName, request);
+        requireConfig(request);
         if (settings.listRaw().size() <= 1) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
                     "至少保留一条大模型配置，避免系统失去可用网关");
@@ -138,9 +132,8 @@ public class AiAdminController {
     /** 连通性测试：用该配置真实发一次最小请求；失败也返回明细（不伪装成功）。 */
     @PostMapping("/providers/{id}/test")
     public ApiResponse<Map<String, Object>> test(@PathVariable Long id,
-                                                 @RequestParam(name = "role", required = false) String roleName,
                                                  javax.servlet.http.HttpServletRequest request) {
-        requireConfig(roleName, request);
+        requireConfig(request);
         AiProvider p = settings.requireRaw(id);
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         out.put("provider", p.getName());
@@ -165,9 +158,8 @@ public class AiAdminController {
 
     @GetMapping("/usage")
     public ApiResponse<Map<String, Object>> usage(@RequestParam(name = "days", defaultValue = "30") int days,
-                                                  @RequestParam(name = "role", required = false) String roleName,
                                                   javax.servlet.http.HttpServletRequest request) {
-        Role role = resolveRole(roleName, request);
+        Role role = RequestRoles.roleOf(request);
         if (!rbac.hasPermission(role, Permission.AI_USAGE_VIEW)
                 && !rbac.hasPermission(role, Permission.AI_CONFIG)) {
             rbac.assertPermission(role, Permission.AI_USAGE_VIEW);
@@ -177,29 +169,12 @@ public class AiAdminController {
 
     // ------------------------------------------------------------------ 内部
 
-    private void requireConfig(String roleName, javax.servlet.http.HttpServletRequest request) {
-        rbac.assertPermission(resolveRole(roleName, request), Permission.AI_CONFIG);
+    private void requireConfig(javax.servlet.http.HttpServletRequest request) {
+        rbac.assertPermission(RequestRoles.roleOf(request), Permission.AI_CONFIG);
     }
 
     private String actor(javax.servlet.http.HttpServletRequest request) {
         Object subject = request.getAttribute(JwtAuthFilter.SUBJECT_ATTRIBUTE);
         return subject instanceof String ? (String) subject : null;
-    }
-
-    private Role resolveRole(String roleName, javax.servlet.http.HttpServletRequest request) {
-        Object roles = request.getAttribute(JwtAuthFilter.ROLES_ATTRIBUTE);
-        if (roles instanceof Collection && !((Collection<?>) roles).isEmpty()) {
-            Object first = ((Collection<?>) roles).iterator().next();
-            try {
-                return Role.parse(String.valueOf(first));
-            } catch (IllegalArgumentException e) {
-                return null;
-            }
-        }
-        try {
-            return Role.parse(roleName);
-        } catch (RuntimeException e) {
-            return null;
-        }
     }
 }

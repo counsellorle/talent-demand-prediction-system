@@ -12,10 +12,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Collection;
 import java.util.List;
 
 /**
@@ -44,17 +42,15 @@ public class AccountController {
 
     @GetMapping
     public ApiResponse<List<AccountAdmin.AccountRecord>> list(
-            @RequestParam(name = "role", required = false) String roleName,
             javax.servlet.http.HttpServletRequest request) {
-        requireManage(roleName, request);
+        requireManage(request);
         return ApiResponse.ok(admin.list(), TraceContext.get());
     }
 
     @PostMapping
     public ApiResponse<AccountAdmin.AccountRecord> create(@RequestBody AccountRequest req,
-                                                         @RequestParam(name = "role", required = false) String roleName,
                                                          javax.servlet.http.HttpServletRequest request) {
-        requireManage(roleName, request);
+        requireManage(request);
         if (req == null) throw new BusinessException(ErrorCode.VALIDATION_ERROR, "请求体不能为空");
         AccountAdmin.AccountRecord created = admin.create(req.getUsername(), req.getPassword(),
                 req.getRole(), req.getRemark());
@@ -66,9 +62,8 @@ public class AccountController {
     @PutMapping("/{id}")
     public ApiResponse<AccountAdmin.AccountRecord> update(@PathVariable Long id,
                                                          @RequestBody AccountRequest req,
-                                                         @RequestParam(name = "role", required = false) String roleName,
                                                          javax.servlet.http.HttpServletRequest request) {
-        requireManage(roleName, request);
+        requireManage(request);
         if (req == null) throw new BusinessException(ErrorCode.VALIDATION_ERROR, "请求体不能为空");
         AccountAdmin.AccountRecord updated = admin.update(id, req.getRole(), req.getStatus(),
                 req.getPassword(), req.getRemark(), actor(request));
@@ -82,9 +77,8 @@ public class AccountController {
 
     @DeleteMapping("/{id}")
     public ApiResponse<String> delete(@PathVariable Long id,
-                                      @RequestParam(name = "role", required = false) String roleName,
                                       javax.servlet.http.HttpServletRequest request) {
-        requireManage(roleName, request);
+        requireManage(request);
         admin.delete(id, actor(request));
         audit.record(actor(request), "ACCOUNT_DELETE", "删除账号 id=" + id, "success");
         return ApiResponse.ok("已删除", TraceContext.get());
@@ -92,31 +86,13 @@ public class AccountController {
 
     // ------------------------------------------------------------------ 内部
 
-    private void requireManage(String roleName, javax.servlet.http.HttpServletRequest request) {
-        Role role = resolveRole(roleName, request);
-        rbac.assertPermission(role, Permission.USER_MANAGE);
+    private void requireManage(javax.servlet.http.HttpServletRequest request) {
+        rbac.assertPermission(RequestRoles.roleOf(request), Permission.USER_MANAGE);
     }
 
     private String actor(javax.servlet.http.HttpServletRequest request) {
         Object subject = request.getAttribute(JwtAuthFilter.SUBJECT_ATTRIBUTE);
         return subject instanceof String ? (String) subject : null;
-    }
-
-    private Role resolveRole(String roleName, javax.servlet.http.HttpServletRequest request) {
-        Object roles = request.getAttribute(JwtAuthFilter.ROLES_ATTRIBUTE);
-        if (roles instanceof Collection && !((Collection<?>) roles).isEmpty()) {
-            Object first = ((Collection<?>) roles).iterator().next();
-            try {
-                return Role.parse(String.valueOf(first));
-            } catch (IllegalArgumentException e) {
-                return null;
-            }
-        }
-        try {
-            return Role.parse(roleName);
-        } catch (RuntimeException e) {
-            return null;
-        }
     }
 
     /** 请求体：新增用 username/password/role，修改用 role/status/password/remark。 */

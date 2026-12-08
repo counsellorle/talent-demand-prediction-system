@@ -55,19 +55,38 @@ public class AuthConfig {
     }
 
     /**
-     * T-053/055 JWT 认证过滤器（AC-31）：生产开启后，受保护端点须 Bearer 令牌，
-     * 角色从令牌解析注入（不可伪造）。默认关闭以便前后端联调；生产设 app.auth.jwt-filter-enabled=true。
+     * T-053/055 JWT 认证过滤器（AC-31）：开启后受保护端点须 Bearer 令牌，
+     * 角色从令牌解析注入（不可伪造）。生产默认开启；无库联调须显式设
+     * app.auth.jwt-filter-enabled=false 才关闭（失败显式，不给"忘了配"留口子）。
      */
     @Bean
     public FilterRegistrationBean<JwtAuthFilter> jwtAuthFilter(
             JwtTokenService jwt,
-            @Value("${app.auth.jwt-filter-enabled:false}") boolean enabled) {
+            @Value("${app.auth.jwt-filter-enabled:true}") boolean enabled) {
         FilterRegistrationBean<JwtAuthFilter> reg = new FilterRegistrationBean<>();
         reg.setFilter(new JwtAuthFilter(jwt));
         reg.addUrlPatterns("/api/v1/*");
         reg.setName("jwtAuthFilter");
         reg.setEnabled(enabled);
         reg.setOrder(org.springframework.core.Ordered.HIGHEST_PRECEDENCE + 20);
+        return reg;
+    }
+
+    /**
+     * P0 端点级授权过滤器（AC-31）：在 JwtAuthFilter 之后执行，按
+     * {@link EndpointAccessPolicy} 断言权限，未登记端点默认拒绝。
+     * 与认证过滤器共用同一开关，避免"只认证不鉴权"的半开状态。
+     */
+    @Bean
+    public FilterRegistrationBean<EndpointPermissionFilter> endpointPermissionFilter(
+            RbacPolicy rbac,
+            @Value("${app.auth.jwt-filter-enabled:true}") boolean enabled) {
+        FilterRegistrationBean<EndpointPermissionFilter> reg = new FilterRegistrationBean<>();
+        reg.setFilter(new EndpointPermissionFilter(rbac));
+        reg.addUrlPatterns("/api/v1/*");
+        reg.setName("endpointPermissionFilter");
+        reg.setEnabled(enabled);
+        reg.setOrder(org.springframework.core.Ordered.HIGHEST_PRECEDENCE + 21);
         return reg;
     }
 

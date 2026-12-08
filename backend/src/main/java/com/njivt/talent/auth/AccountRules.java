@@ -22,7 +22,81 @@ public final class AccountRules {
     public static final String STATUS_ENABLED = "ENABLED";
     public static final String STATUS_DISABLED = "DISABLED";
 
+    /** 口令摘要（PBKDF2-HMAC-SHA256 + 16 字节随机盐），格式：pbkdf2$迭代次数$盐$摘要。 */
+    private static final String PBKDF2_PREFIX = "pbkdf2$";
+    private static final String PBKDF2_ALGORITHM = "PBKDF2WithHmacSHA256";
+    private static final int PBKDF2_ITERATIONS = 60000;
+    private static final int PBKDF2_KEY_BITS = 256;
+    private static final int SALT_BYTES = 16;
+    private static final java.util.regex.Pattern LEGACY_SHA256 =
+            java.util.regex.Pattern.compile("^[0-9a-f]{64}$");
+
     private AccountRules() {
+    }
+
+    /**
+     * 口令摘要（P1 / INV-06）：PBKDF2 + 随机盐。
+     *
+     * <p>修复前是裸 SHA-256：同一口令摘要恒定，多账号同口令在库里长得一样，
+     * 彩虹表可直接反查。加盐后同口令两次摘要不同，必须先算 KDF 才能比对。</p>
+     */
+    public static String hash(String value) {
+        if (value == null) {
+            throw new IllegalArgumentException("口令不能为空");
+        }
+        byte[] salt = new byte[SALT_BYTES];
+        new java.security.SecureRandom().nextBytes(salt);
+        byte[] derived = pbkdf2(value.toCharArray(), salt, PBKDF2_ITERATIONS);
+        java.util.Base64.Encoder enc = java.util.Base64.getUrlEncoder().withoutPadding();
+        return PBKDF2_PREFIX + PBKDF2_ITERATIONS + "$"
+                + enc.encodeToString(salt) + "$" + enc.encodeToString(derived);
+    }
+
+    /**
+     * 口令比对：兼容历史 SHA-256 摘要（64 位十六进制），否则按固定时间比较避免计时侧信道。
+     * 任何格式异常都返回 false，不抛异常（登录路径不应因脏数据 500）。
+     */
+    public static boolean matches(String hash, String rawPassword) {
+        if (hash == null || hash.isEmpty()) return false;
+        String raw = rawPassword == null ? "" : rawPassword;
+        try {
+            if (hash.startsWith(PBKDF2_PREFIX)) {
+                String[] parts = hash.split("\\$");
+                if (parts.length != 4) return false;
+                int iterations = Integer.parseInt(parts[1]);
+                byte[] salt = java.util.Base64.getUrlDecoder().decode(parts[2]);
+                byte[] expected = java.util.Base64.getUrlDecoder().decode(parts[3]);
+                byte[] actual = pbkdf2(raw.toCharArray(), salt, iterations);
+                return java.security.MessageDigest.isEqual(expected, actual);
+            }
+            if (LEGACY_SHA256.matcher(hash).matches()) {
+                return java.security.MessageDigest.isEqual(
+                        hash.getBytes(StandardCharsets.UTF_8),
+                        sha256(raw).getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (RuntimeException e) {
+            return false;
+        }
+        return false;
+    }
+
+    /** 该摘要是否仍为历史无盐格式（登录成功后应由目录层重写为 PBKDF2）。 */
+    public static boolean needsUpgrade(String hash) {
+        return hash != null && LEGACY_SHA256.matcher(hash).matches();
+    }
+
+    private static byte[] pbkdf2(char[] password, byte[] salt, int iterations) {
+        try {
+            javax.crypto.SecretKeyFactory factory =
+                    javax.crypto.SecretKeyFactory.getInstance(PBKDF2_ALGORITHM);
+            javax.crypto.spec.PBEKeySpec spec =
+                    new javax.crypto.spec.PBEKeySpec(password, salt, iterations, PBKDF2_KEY_BITS);
+            byte[] encoded = factory.generateSecret(spec).getEncoded();
+            spec.clearPassword();
+            return encoded;
+        } catch (Exception e) {
+            throw new IllegalStateException("PBKDF2 不可用", e);
+        }
     }
 
     public static String normalizeUsername(String username) {
@@ -62,7 +136,7 @@ public final class AccountRules {
         return v;
     }
 
-    /** 口令摘要（SHA-256 小写十六进制），与 AUTH_ACCOUNTS 现有格式一致。 */
+    /** 历史摘要算法（SHA-256 小写十六进制）：仅用于校验存量账号与 AUTH_ACCOUNTS 种子，新口令一律走 {@link #hash}。 */
     public static String sha256(String value) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
@@ -73,15 +147,6 @@ public final class AccountRules {
         } catch (Exception e) {
             throw new IllegalStateException("SHA-256 不可用", e);
         }
-    }
-
-    public static boolean matches(String hash, String rawPassword) {
-        if (hash == null) return false;
-        String candidate = sha256(rawPassword == null ? "" : rawPassword);
-        if (hash.length() != candidate.length()) return false;
-        int diff = 0;
-        for (int i = 0; i < hash.length(); i++) diff |= hash.charAt(i) ^ candidate.charAt(i);
-        return diff == 0;
     }
 
     /** 删除/停用/降级前的守卫：不能作用于自己，且不能把最后一个可用的系统管理员弄没。 */

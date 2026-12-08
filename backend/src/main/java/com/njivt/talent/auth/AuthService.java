@@ -82,7 +82,8 @@ public class AuthService {
             // 记录最近登录时间（辅助信息，失败不影响登录）
             ((AccountAdmin) directory).touchLogin(username);
         }
-        audit.record(username, "AUTH_LOGIN", "登录成功 password=" + maskPassword(password), "success");
+        // P1：口令不进入审计调用链（连掩码片段都不留，审计只记"谁在何时登录成功"）
+        audit.record(username, "AUTH_LOGIN", "登录成功", "success");
         return new TokenPair(access, refresh, accessTtlMs());
     }
 
@@ -109,10 +110,6 @@ public class AuthService {
         return jwt.getAccessTtlMs();
     }
 
-    private static String maskPassword(String password) {
-        if (password == null || password.length() <= 2) return "***";
-        return password.substring(0, 1) + "***" + password.substring(password.length() - 1);
-    }
 
     /** 登录令牌对。 */
     public static class TokenPair {

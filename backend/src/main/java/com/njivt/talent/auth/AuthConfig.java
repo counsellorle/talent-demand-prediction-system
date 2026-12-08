@@ -49,8 +49,17 @@ public class AuthConfig {
         return new DualReviewService();
     }
 
+    /**
+     * P1 / REQ-18 / AC-25：审计服务。有 JdbcTemplate 时落 audit_log 表（重启不丢、可追溯），
+     * 否则内存存储（测试/无库联调）。修复前固定内存实现，与 V9 建的 audit_log 表零引用。
+     */
     @Bean
-    public AuditService auditService() {
+    public AuditService auditService(
+            ObjectProvider<org.springframework.jdbc.core.JdbcTemplate> jdbcProvider) {
+        org.springframework.jdbc.core.JdbcTemplate jdbc = jdbcProvider.getIfAvailable();
+        if (jdbc != null) {
+            return new AuditService(new com.njivt.talent.audit.JdbcAuditStore(jdbc));
+        }
         return new AuditService();
     }
 

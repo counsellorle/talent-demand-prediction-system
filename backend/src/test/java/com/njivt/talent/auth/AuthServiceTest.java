@@ -85,6 +85,11 @@ class AuthServiceTest {
     void 登录写审计日志且口令脱敏() {
         service.login("auditor01", "Audit@123");
         assertEquals(1, audit.queryByOperation("AUTH_LOGIN").size());
-        assertFalse(audit.queryAll().get(0).getDetail().contains("Audit@123"));
+        String detail = audit.queryAll().get(0).getDetail();
+        assertFalse(detail.contains("Audit@123"), "口令原文不得进审计：" + detail);
+        // P1：口令不应进入审计调用链——连掩码后的片段都不该有
+        assertFalse(detail.toLowerCase().contains("password"), "审计详情不应携带口令字段：" + detail);
+        assertFalse(detail.toLowerCase().contains("pwd"), "审计详情不应携带口令字段：" + detail);
+        assertTrue(detail.contains("登录成功"), detail);
     }
 }

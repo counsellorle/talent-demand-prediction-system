@@ -34,7 +34,14 @@ public class ConfigurableUserDirectory implements AuthService.UserDirectory, Acc
     public boolean verify(String username, String password) {
         Account a = accounts.get(username);
         if (a == null || !AccountRules.STATUS_ENABLED.equals(a.status)) return false;
-        return AccountRules.matches(a.passwordHash, password);
+        if (!AccountRules.matches(a.passwordHash, password)) return false;
+        // P1：历史无盐摘要登录成功后升级为 PBKDF2
+        if (AccountRules.needsUpgrade(a.passwordHash)) {
+            synchronized (this) {
+                a.passwordHash = AccountRules.hash(password);
+            }
+        }
+        return true;
     }
 
     @Override
@@ -72,7 +79,7 @@ public class ConfigurableUserDirectory implements AuthService.UserDirectory, Acc
         if (accounts.containsKey(name)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "账号已存在: " + name);
         }
-        Account a = new Account(++sequence, name, AccountRules.sha256(password), parsed,
+        Account a = new Account(++sequence, name, AccountRules.hash(password), parsed,
                 AccountRules.STATUS_ENABLED, "DB", remark);
         accounts.put(name, a);
         return toRecord(a);
@@ -94,7 +101,7 @@ public class ConfigurableUserDirectory implements AuthService.UserDirectory, Acc
         }
         if (password != null && !password.isEmpty()) {
             AccountRules.requireStrongPassword(password);
-            a.passwordHash = AccountRules.sha256(password);
+            a.passwordHash = AccountRules.hash(password);
         }
         a.role = AccountRules.parseRole(nextRole);
         a.status = nextStatus;

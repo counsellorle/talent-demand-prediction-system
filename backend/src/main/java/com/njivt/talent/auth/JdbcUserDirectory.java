@@ -42,7 +42,13 @@ public class JdbcUserDirectory implements AuthService.UserDirectory, AccountAdmi
         Map<String, Object> row = findRaw(username);
         if (row == null) return false;
         if (!AccountRules.STATUS_ENABLED.equals(String.valueOf(row.get("status")))) return false;
-        return AccountRules.matches(String.valueOf(row.get("password_hash")), password);
+        String stored = String.valueOf(row.get("password_hash"));
+        if (!AccountRules.matches(stored, password)) return false;
+        // P1：历史无盐摘要登录成功后重写为 PBKDF2，存量账号随登录逐步升级
+        if (AccountRules.needsUpgrade(stored)) {
+            upgradePasswordHash(username, password);
+        }
+        return true;
     }
 
     @Override
@@ -72,6 +78,16 @@ public class JdbcUserDirectory implements AuthService.UserDirectory, AccountAdmi
         }
     }
 
+    /** 把历史 SHA-256 摘要原地升级为 PBKDF2；失败不阻断登录（下次登录会再试）。 */
+    private void upgradePasswordHash(String username, String rawPassword) {
+        try {
+            jdbc.update("UPDATE sys_account SET password_hash = ? WHERE username = ?",
+                    AccountRules.hash(rawPassword), username);
+        } catch (RuntimeException ignored) {
+            // 摘要升级是后台优化，失败不影响本次登录
+        }
+    }
+
     // ------------------------------------------------------------------ 管理
 
     @Override
@@ -95,7 +111,7 @@ public class JdbcUserDirectory implements AuthService.UserDirectory, AccountAdmi
                     "INSERT INTO sys_account (username, password_hash, role, status, source, remark)"
                             + " VALUES (?, ?, ?, ?, 'DB', ?)", Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, name);
-            ps.setString(2, AccountRules.sha256(password));
+            ps.setString(2, AccountRules.hash(password));
             ps.setString(3, parsed.name());
             ps.setString(4, AccountRules.STATUS_ENABLED);
             ps.setString(5, remark);
@@ -127,7 +143,7 @@ public class JdbcUserDirectory implements AuthService.UserDirectory, AccountAdmi
         jdbc.update("UPDATE sys_account SET role = ?, status = ?, remark = ?,"
                         + " password_hash = COALESCE(?, password_hash) WHERE id = ?",
                 nextRole, nextStatus, remark == null ? current.getRemark() : remark,
-                password == null || password.isEmpty() ? null : AccountRules.sha256(password), id);
+                password == null || password.isEmpty() ? null : AccountRules.hash(password), id);
         return byId(id);
     }
 

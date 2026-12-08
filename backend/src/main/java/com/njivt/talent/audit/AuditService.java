@@ -16,16 +16,31 @@ import java.util.regex.Pattern;
  * - 敏感字段（口令/令牌）脱敏后再记录；
  * - 导出审计报表（CSV）。
  *
- * 审计日志只写不删不改；审计员通过 RBAC 仅获只读权限（见 RbacPolicy）。
+ * <p>P1 修订：日志不再固定存内存，改由 {@link AuditStore} 落库（生产用 {@link JdbcAuditStore}，
+ * 测试/联调默认 {@link InMemoryAuditStore}）。服务本身不感知存储实现。</p>
+ *
+ * <p>审计日志只写不删不改；审计员通过 RBAC 仅获只读权限（见 RbacPolicy）。</p>
  */
 public class AuditService {
 
-    private final List<AuditLog> logs = Collections.synchronizedList(new ArrayList<AuditLog>());
+    private final AuditStore store;
     private final AtomicLong seq = new AtomicLong(0);
 
     /** 敏感字段匹配：password/pwd/token/secret 后的值（=或: 分隔）。 */
     private static final Pattern SENSITIVE = Pattern.compile(
             "(?i)(password|passwd|pwd|token|secret|access[_-]?key)\\s*[=:]\\s*[^\\s,;]+");
+
+    /** 兼容既有调用：默认内存存储（测试 / 无库联调）。 */
+    public AuditService() {
+        this(new InMemoryAuditStore());
+    }
+
+    public AuditService(AuditStore store) {
+        if (store == null) {
+            throw new IllegalArgumentException("审计存储不能为空");
+        }
+        this.store = store;
+    }
 
     /** 记录一条日志；敏感字段脱敏。 */
     public AuditLog record(String actor, String operation, String detail, String result) {
@@ -34,25 +49,23 @@ public class AuditService {
         if (traceId == null || traceId.trim().isEmpty()) {
             traceId = "audit-" + java.util.UUID.randomUUID().toString().replace("-", "");
         }
-        AuditLog log = new AuditLog(seq.incrementAndGet(), actor, operation, safeDetail,
+        AuditLog entry = new AuditLog(seq.incrementAndGet(), actor, operation, safeDetail,
                 result, traceId, new Date());
-        logs.add(log);
-        return log;
+        store.append(entry);
+        return entry;
     }
 
     /** 全量日志（只读副本）。 */
     public List<AuditLog> queryAll() {
-        synchronized (logs) {
-            return Collections.unmodifiableList(new ArrayList<>(logs));
-        }
+        return Collections.unmodifiableList(new ArrayList<>(store.findAll()));
     }
 
     /** 按操作类型过滤。 */
     public List<AuditLog> queryByOperation(String operation) {
         List<AuditLog> result = new ArrayList<>();
-        synchronized (logs) {
-            for (AuditLog l : logs) {
-                if (l.getOperation().equalsIgnoreCase(operation)) result.add(l);
+        for (AuditLog l : store.findAll()) {
+            if (l.getOperation() != null && l.getOperation().equalsIgnoreCase(operation)) {
+                result.add(l);
             }
         }
         return Collections.unmodifiableList(result);
@@ -69,7 +82,7 @@ public class AuditService {
                     .append(csv(l.getDetail())).append(',')
                     .append(csv(l.getResult())).append(',')
                     .append(csv(l.getTraceId())).append(',')
-                    .append(l.getTimestamp().getTime()).append('\n');
+                    .append(l.getTimestamp() == null ? "" : l.getTimestamp().getTime()).append('\n');
         }
         return sb.toString();
     }

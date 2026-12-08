@@ -28,3 +28,6 @@ deploy/.env
 deploy/backup/backup.conf
 deploy/backup/output/
 deploy/nginx/certs/
+
+# Maven 本地仓库/临时目录含本机绝对路径，入库会导致其他环境（尤其 GBK）构建失败
+.mvn/maven.config

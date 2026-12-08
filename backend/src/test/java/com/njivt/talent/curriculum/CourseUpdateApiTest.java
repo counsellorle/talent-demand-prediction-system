@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import com.njivt.talent.common.web.GlobalExceptionHandler;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -36,7 +37,9 @@ class CourseUpdateApiTest {
         c.setStatus("ACTIVE");
         courses.save(c);
         CourseUpdateService service = new CourseUpdateService(courses, new InMemoryCourseUpdateRepository());
-        mvc = MockMvcBuilders.standaloneSetup(new CourseUpdateController(service)).build();
+        mvc = MockMvcBuilders.standaloneSetup(new CourseUpdateController(service))
+                .setControllerAdvice(new GlobalExceptionHandler())   // P2：业务异常走全局处理器，按错误码给状态码
+                .build();
     }
 
     @Test
@@ -78,7 +81,7 @@ class CourseUpdateApiTest {
         String json = "{\"courseId\":999,\"proposerId\":10,\"proposal\":\"内容\"}";
         mvc.perform(post("/api/v1/course-updates")
                         .contentType(MediaType.APPLICATION_JSON).content(json))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())          // P2：E400 → HTTP 400（原为 200）
                 .andExpect(jsonPath("$.code").value("E400"))
                 .andExpect(jsonPath("$.message").exists());
     }

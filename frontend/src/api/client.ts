@@ -112,9 +112,13 @@ http.interceptors.response.use(
     }
 
     const status = error.response?.status
+    const url = config.url ?? ''
+
+    // 登录/刷新本身返回 401 属于「凭证错误」，不能触发续期（否则会盖掉"用户名或口令错误"）
+    const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/refresh')
 
     // 401：单次刷新重试（并发共享同一刷新 Promise）
-    if (status === 401 && !config._retry) {
+    if (status === 401 && !config._retry && !isAuthEndpoint) {
       config._retry = true
       try {
         if (!refreshing) refreshing = refreshAccessToken().finally(() => { refreshing = null })
@@ -136,8 +140,16 @@ http.interceptors.response.use(
       return http.request(config)
     }
 
+    // 后端已按错误码返回真实 HTTP 状态码（401/403/404/400/422/5xx）；
+    // 文案优先用服务端给出的具体原因（如"角色[教师]无权限执行[课程更新审批]"），
+    // 缺省时回落到通用文案，避免把具体问题说成"操作失败"。
     const code = error.response?.data?.code
-    if (code) error.message = errorText(code, error.response?.data?.message)
+    const serverMessage = error.response?.data?.message
+    if (code) {
+      error.message = serverMessage && serverMessage.trim()
+        ? serverMessage
+        : errorText(code)
+    }
     throw error
   }
 )

@@ -1,5 +1,7 @@
 package com.njivt.talent.curriculum.web;
 
+import com.njivt.talent.common.exception.BusinessException;
+import com.njivt.talent.common.exception.ErrorCode;
 import com.njivt.talent.common.log.TraceContext;
 import com.njivt.talent.common.response.ApiResponse;
 import com.njivt.talent.curriculum.domain.Adjustment;
@@ -47,15 +49,14 @@ public class AdjustmentController {
     public ApiResponse<?> derive(@RequestParam(required = false) Integer year,
                                  @RequestParam(required = false) String targetMajor) {
         if (derivation == null) {
-            return ApiResponse.fail("E400",
-                    "当前装配下不可用派生能力（需 APP_PERSISTENCE=jdbc 且有已入库采集数据）",
-                    TraceContext.get());
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "当前装配下不可用派生能力（需 APP_PERSISTENCE=jdbc 且有已入库采集数据）");
         }
         int y = year == null ? java.time.Year.now().getValue() + 1 : year;
         try {
             return ApiResponse.ok(derivation.derive(y, targetMajor), TraceContext.get());
-        } catch (com.njivt.talent.common.exception.BusinessException e) {
-            return ApiResponse.fail(e.getErrorCode().getCode(), e.getMessage(), TraceContext.get());
+        } catch (BusinessException e) {
+            throw e;
         }
     }
 
@@ -82,7 +83,7 @@ public class AdjustmentController {
             Adjustment a = adjustmentService.confirm(id, req == null ? null : req.getConfirmerId(), actor);
             return ApiResponse.ok(a, TraceContext.get());
         } catch (IllegalArgumentException e) {
-            return ApiResponse.fail("E400", e.getMessage(), TraceContext.get());
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, e.getMessage());
         }
     }
 
@@ -113,7 +114,7 @@ public class AdjustmentController {
         try {
             return ApiResponse.ok(reportService.findById(id), TraceContext.get());
         } catch (IllegalArgumentException e) {
-            return ApiResponse.fail("E404", e.getMessage(), TraceContext.get());
+            throw new BusinessException(ErrorCode.NOT_FOUND, e.getMessage());
         }
     }
 

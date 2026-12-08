@@ -86,7 +86,9 @@ public class PredictionController {
         } catch (RuntimeException e) {
             taskService.markFailed(task.getId(), e.getMessage());
             log.warn("prediction run failed: taskId={}, reason={}", task.getId(), e.getMessage());
-            return ApiResponse.fail("E500", "预测失败: " + e.getMessage(), TraceContext.get());
+            throw new com.njivt.talent.common.exception.BusinessException(
+                    com.njivt.talent.common.exception.ErrorCode.INTERNAL_ERROR,
+                    "预测失败: " + e.getMessage());
         }
     }
 

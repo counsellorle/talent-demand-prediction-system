@@ -40,7 +40,7 @@ public class CurriculumAdminController {
             Course course = service.createCourse(req.getCourseName(), req.getCourseType(), req.getDescription());
             return ApiResponse.ok(course, TraceContext.get());
         } catch (BusinessException e) {
-            return ApiResponse.fail(e.getErrorCode().getCode(), e.getMessage(), TraceContext.get());
+            throw e; // 交给全局处理器按错误码映射状态码（P2）
         }
     }
 
@@ -51,7 +51,7 @@ public class CurriculumAdminController {
             KnowledgePoint point = service.createKnowledgePoint(req.getPointName(), req.getCourseId());
             return ApiResponse.ok(point, TraceContext.get());
         } catch (BusinessException e) {
-            return ApiResponse.fail(e.getErrorCode().getCode(), e.getMessage(), TraceContext.get());
+            throw e; // 交给全局处理器按错误码映射状态码（P2）
         }
     }
 

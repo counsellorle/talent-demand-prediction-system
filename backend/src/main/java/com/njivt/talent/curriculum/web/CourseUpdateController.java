@@ -1,5 +1,7 @@
 package com.njivt.talent.curriculum.web;
 
+import com.njivt.talent.common.exception.BusinessException;
+import com.njivt.talent.common.exception.ErrorCode;
 import com.njivt.talent.common.log.TraceContext;
 import com.njivt.talent.common.response.ApiResponse;
 import com.njivt.talent.curriculum.domain.CourseUpdate;
@@ -31,7 +33,7 @@ public class CourseUpdateController {
             CourseUpdate u = service.submit(req.getCourseId(), req.getProposerId(), req.getProposal());
             return ApiResponse.ok(u, TraceContext.get());
         } catch (IllegalArgumentException e) {
-            return ApiResponse.fail("E400", e.getMessage(), TraceContext.get());
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, e.getMessage());
         }
     }
 
@@ -42,7 +44,7 @@ public class CourseUpdateController {
             CourseUpdate u = service.approve(id, req.getApproverId());
             return ApiResponse.ok(u, TraceContext.get());
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ApiResponse.fail("E400", e.getMessage(), TraceContext.get());
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, e.getMessage());
         }
     }
 

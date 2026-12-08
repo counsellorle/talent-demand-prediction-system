@@ -43,9 +43,11 @@ export function getAuthUsername(): string | null {
   return authUsername
 }
 
-/** T-052：外部 API Key（从环境变量注入，非令牌；与 Bearer token 并存）。 */
-let apiKey: string | null = import.meta.env.VITE_API_KEY ?? null
-export function setApiKey(key: string | null): void { apiKey = key }
+/**
+ * T-052（P1 修订）：外部 API Key 不再由浏览器持有。
+ * 修复前 VITE_API_KEY 会被 Vite 静态编进 bundle，等于把密钥公开给所有访客；
+ * 外部 API 只应由服务端/脚本携带 X-API-Key 调用。浏览器端一律走 Bearer 令牌。
+ */
 
 const http = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api/v1',
@@ -54,7 +56,6 @@ const http = axios.create({
 
 http.interceptors.request.use((config) => {
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`
-  if (apiKey) config.headers['X-API-Key'] = apiKey
   return config
 })
 

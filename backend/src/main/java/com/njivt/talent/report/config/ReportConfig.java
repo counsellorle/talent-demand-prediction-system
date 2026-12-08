@@ -48,13 +48,20 @@ public class ReportConfig {
         return new InMemoryReportRepository();
     }
 
-    /** T-052：外部 API 鉴权过滤器（开关默认关闭，生产通过配置开启）。 */
+    /**
+     * T-052（P1 修订）：外部 API 鉴权过滤器（开关默认关闭，生产通过配置开启）。
+     *
+     * <p>必须排在 JwtAuthFilter（order = HIGHEST_PRECEDENCE+20）之前：
+     * 外部调用只带 X-API-Key、不带 Bearer，若 JWT 先拦就永远进不来（AC-26 不成立）。
+     * 通过 FilterRegistrationBean 注册时类上的 @Order 不生效，这里显式设 order。</p>
+     */
     @Bean
     public FilterRegistrationBean<ApiKeyAuthFilter> apiKeyAuthFilter(ApiKeyAuthProperties props) {
         FilterRegistrationBean<ApiKeyAuthFilter> reg = new FilterRegistrationBean<>();
         reg.setFilter(new ApiKeyAuthFilter(props));
-        reg.addUrlPatterns("/*");
+        reg.addUrlPatterns("/api/v1/*");
         reg.setName("apiKeyAuthFilter");
+        reg.setOrder(org.springframework.core.Ordered.HIGHEST_PRECEDENCE + 10);
         return reg;
     }
 

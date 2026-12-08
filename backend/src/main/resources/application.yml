@@ -93,9 +93,11 @@ app:
     # 报告文件输出目录（项目内，不落 C 盘）
     output-dir: ${REPORT_OUTPUT_DIR:.cache/reports}
   api-auth:
-    # 外部 RESTful API 鉴权开关（T-052）：默认关闭便于联调，生产显式开启
+    # 外部 RESTful API 鉴权开关（T-052）：API Key 与 JWT 并存（OR）。
+    # 开启后：带 X-API-Key 的请求按 plan.md 7.2 清单放行；不带 Key 的请求（浏览器）仍走 Bearer 令牌，
+    # 不会被本开关拦截。生产建议开启并配置密钥；密钥只给服务端/脚本，禁止编进前端。
     enabled: ${API_AUTH_ENABLED:false}
-    # 合法 API Key（环境变量注入，禁止入库）
+    # 合法 API Key（环境变量注入，禁止入库；为空时外部调用显式禁用）
     key: ${API_AUTH_KEY:}
   auth:
     # JWT 认证过滤器：默认开启（失败显式）。受保护端点须 Bearer 令牌，角色从令牌解析（不可伪造）；

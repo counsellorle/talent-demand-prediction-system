@@ -59,6 +59,12 @@ public class EndpointPermissionFilter implements Filter {
                 break;
         }
 
+        // 外部 API Key 已认证：白名单已限定外部可调端点，无令牌角色可断言
+        if (ExternalAuth.isAuthenticated(http)) {
+            chain.doFilter(request, response);
+            return;
+        }
+
         Role role = RequestRoles.roleOf(http);
         try {
             rbac.assertPermission(role, decision.getPermission());

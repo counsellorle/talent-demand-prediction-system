@@ -51,6 +51,11 @@ public class JwtAuthFilter implements Filter {
             chain.doFilter(request, response);
             return;
         }
+        // 外部 API Key 已认证（ApiKeyAuthFilter 写入）：不再要求 Bearer 令牌
+        if (ExternalAuth.isAuthenticated(http)) {
+            chain.doFilter(request, response);
+            return;
+        }
 
         String header = http.getHeader("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {

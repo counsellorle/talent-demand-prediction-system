@@ -54,13 +54,22 @@ public class AuthService {
     private final RefreshTokenStore refreshStore;
     private final AuditService audit;
     private final UserDirectory directory;
+    private final LoginAttemptLimiter limiter;
 
+    /** 兼容既有装配/测试：默认 5 次失败锁 15 分钟，内存实现。 */
     public AuthService(JwtTokenService jwt, RefreshTokenStore refreshStore,
                        AuditService audit, UserDirectory directory) {
+        this(jwt, refreshStore, audit, directory, new InMemoryLoginAttemptLimiter(5, 15));
+    }
+
+    public AuthService(JwtTokenService jwt, RefreshTokenStore refreshStore,
+                       AuditService audit, UserDirectory directory,
+                       LoginAttemptLimiter limiter) {
         this.jwt = jwt;
         this.refreshStore = refreshStore;
         this.audit = audit;
         this.directory = directory;
+        this.limiter = limiter;
     }
 
     /** 登录：校验凭证，签发双令牌。 */
@@ -69,10 +78,18 @@ public class AuthService {
                 || password == null || password.isEmpty()) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或口令不能为空");
         }
+        // P2：锁定期间不做口令比对，直接拒绝（避免继续消耗 KDF 计算，也避免爆破）
+        if (limiter.isLocked(username)) {
+            audit.record(username, "AUTH_LOGIN", "登录被拒绝：失败次数过多（账号锁定中）", "failure");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED,
+                    "登录失败次数过多，账号已临时锁定，请稍后再试");
+        }
         if (!directory.verify(username, password)) {
+            limiter.recordFailure(username);
             audit.record(username, "AUTH_LOGIN", "登录失败：凭证错误", "failure");
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或口令错误");
         }
+        limiter.reset(username);
         Role role = directory.roleOf(username);
         String access = jwt.issueAccessToken(username,
                 Collections.singletonList(role == null ? Role.TEACHER.name() : role.name()));

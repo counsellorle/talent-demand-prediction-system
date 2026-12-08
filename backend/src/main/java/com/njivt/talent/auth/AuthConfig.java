@@ -126,10 +126,24 @@ public class AuthConfig {
                 "用户目录未实现账号维护能力，无法启用账号管理接口");
     }
 
+    /** 登录失败限流：单实例默认内存；多实例用 Redis（与刷新令牌同一套连接）。 */
+    @Bean
+    public LoginAttemptLimiter loginAttemptLimiter(
+            @Value("${app.auth.login-lock-store:memory}") String storeType,
+            @Value("${app.auth.login-max-failures:5}") int maxFailures,
+            @Value("${app.auth.login-lock-minutes:15}") int lockMinutes,
+            ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
+        if ("redis".equalsIgnoreCase(storeType)) {
+            return new RedisLoginAttemptLimiter(redisTemplateProvider, maxFailures, lockMinutes);
+        }
+        return new InMemoryLoginAttemptLimiter(maxFailures, lockMinutes);
+    }
+
     @Bean
     public AuthService authService(JwtTokenService jwt, RefreshTokenStore store,
-                                   AuditService audit, AuthService.UserDirectory directory) {
-        return new AuthService(jwt, store, audit, directory);
+                                   AuditService audit, AuthService.UserDirectory directory,
+                                   LoginAttemptLimiter limiter) {
+        return new AuthService(jwt, store, audit, directory, limiter);
     }
 
     // AuditController / AuthController 由 @RestController 组件扫描注册。

@@ -25,7 +25,11 @@ public final class AccountRules {
     /** 口令摘要（PBKDF2-HMAC-SHA256 + 16 字节随机盐），格式：pbkdf2$迭代次数$盐$摘要。 */
     private static final String PBKDF2_PREFIX = "pbkdf2$";
     private static final String PBKDF2_ALGORITHM = "PBKDF2WithHmacSHA256";
-    private static final int PBKDF2_ITERATIONS = 60000;
+    /**
+     * 迭代次数：60000 → 600000（OWASP 对 PBKDF2-HMAC-SHA256 的推荐量级）。
+     * 摘要格式自带迭代次数，存量 60000 的摘要按自身值校验，登录成功后自动改写为当前值。
+     */
+    private static final int PBKDF2_ITERATIONS = 600000;
     private static final int PBKDF2_KEY_BITS = 256;
     private static final int SALT_BYTES = 16;
     private static final java.util.regex.Pattern LEGACY_SHA256 =
@@ -80,9 +84,27 @@ public final class AccountRules {
         return false;
     }
 
-    /** 该摘要是否仍为历史无盐格式（登录成功后应由目录层重写为 PBKDF2）。 */
+    /**
+     * 该摘要是否需要重写：
+     * - 历史无盐 SHA-256（64 位十六进制）；
+     * - PBKDF2 但迭代次数低于当前标准（60000 → 600000 的存量账号随登录升级）。
+     */
     public static boolean needsUpgrade(String hash) {
-        return hash != null && LEGACY_SHA256.matcher(hash).matches();
+        if (hash == null || hash.isEmpty()) return false;
+        if (LEGACY_SHA256.matcher(hash).matches()) return true;
+        if (!hash.startsWith(PBKDF2_PREFIX)) return false;
+        String[] parts = hash.split("\\$");
+        if (parts.length != 4) return true; // 结构异常：用新格式覆盖
+        try {
+            return Integer.parseInt(parts[1]) < PBKDF2_ITERATIONS;
+        } catch (NumberFormatException e) {
+            return true;
+        }
+    }
+
+    /** 当前迭代次数（测试与诊断用）。 */
+    public static int currentIterations() {
+        return PBKDF2_ITERATIONS;
     }
 
     private static byte[] pbkdf2(char[] password, byte[] salt, int iterations) {

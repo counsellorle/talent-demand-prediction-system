@@ -35,6 +35,14 @@ public class JdbcAuditStore implements AuditStore {
             "SELECT id, actor, operation, detail, result, trace_id, timestamp "
                     + "FROM audit_log ORDER BY id";
 
+    private static final String PAGE_SQL =
+            "SELECT id, actor, operation, detail, result, trace_id, timestamp "
+                    + "FROM audit_log ORDER BY id DESC LIMIT ?";
+
+    private static final String PAGE_BEFORE_SQL =
+            "SELECT id, actor, operation, detail, result, trace_id, timestamp "
+                    + "FROM audit_log WHERE id < ? ORDER BY id DESC LIMIT ?";
+
     private final JdbcTemplate jdbc;
 
     /** 写库失败时的降级副本（仅本进程可见）。 */
@@ -77,6 +85,41 @@ public class JdbcAuditStore implements AuditStore {
         }
         all.sort(Comparator.comparing(AuditLog::getTimestamp).thenComparing(AuditLog::getId));
         return all;
+    }
+
+    /**
+     * 游标分页下推到 SQL：只取最近 N 条（id 倒序），再翻正成时间正序。
+     * 修复前是 `ORDER BY id` 全表读取——登录也写这张表，跑久了审计页会越来越慢。
+     */
+    @Override
+    public List<AuditLog> findPage(Long beforeId, int limit) {
+        List<AuditLog> rows;
+        try {
+            List<AuditLog> desc = beforeId == null
+                    ? jdbc.query(PAGE_SQL, JdbcAuditStore::mapRow, limit)
+                    : jdbc.query(PAGE_BEFORE_SQL, JdbcAuditStore::mapRow, beforeId, limit);
+            rows = desc == null ? new ArrayList<AuditLog>() : new ArrayList<AuditLog>(desc);
+        } catch (RuntimeException e) {
+            log.error("审计日志分页读取失败，仅返回本次进程的降级副本", e);
+            rows = new ArrayList<AuditLog>();
+        }
+        synchronized (fallback) {
+            for (AuditLog entry : fallback) {
+                if ((beforeId == null || entry.getId() < beforeId)
+                        && !containsId(rows, entry.getId())) {
+                    rows.add(entry);
+                }
+            }
+        }
+        Collections.reverse(rows);
+        return rows.size() > limit ? new ArrayList<AuditLog>(rows.subList(rows.size() - limit, rows.size())) : rows;
+    }
+
+    private static boolean containsId(List<AuditLog> rows, long id) {
+        for (AuditLog row : rows) {
+            if (row.getId() == id) return true;
+        }
+        return false;
     }
 
     /** 行映射（包级可见，便于单测直接验证字段对应关系）。 */

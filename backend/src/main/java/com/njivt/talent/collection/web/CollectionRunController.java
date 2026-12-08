@@ -57,23 +57,17 @@ public class CollectionRunController {
     @PostMapping("/tasks/{id}/run")
     public ApiResponse<?> run(@PathVariable Long id,
                               @RequestParam(name = "predict", defaultValue = "false") boolean predict,
-                              @RequestParam(name = "async", defaultValue = "true") boolean async,
-                              @RequestParam(name = "operatorId", required = false) Long operatorId,
-                              javax.servlet.http.HttpServletRequest request) {
-        Long user = operatorId;
-        if (user == null) {
-            Object fromToken = request.getAttribute("userId");
-            if (fromToken instanceof Number) {
-                user = ((Number) fromToken).longValue();
-            }
-        }
+                              @RequestParam(name = "async", defaultValue = "true") boolean async) {
+        // 操作人只取令牌主体，不再读 request 的 "userId"（全项目无人写入，实为永远 null）
+        // 也不再采信客户端传的 operatorId（可伪造）。任务表 createdBy 为数字列，账号制统一记 0。
+        Long user = 0L;
         if (!async) {
             return ApiResponse.ok(runner.run(id, user, predict), TraceContext.get());
         }
         if (jobService == null) {
-            return ApiResponse.fail("E400",
-                    "当前为内存模式（APP_PERSISTENCE=memory），异步采集需要落库，请以 APP_PERSISTENCE=jdbc 启动后端",
-                    TraceContext.get());
+            throw new com.njivt.talent.common.exception.BusinessException(
+                    com.njivt.talent.common.exception.ErrorCode.VALIDATION_ERROR,
+                    "当前为内存模式（APP_PERSISTENCE=memory），异步采集需要落库，请以 APP_PERSISTENCE=jdbc 启动后端");
         }
         try {
             com.njivt.talent.prediction.domain.AsyncTask task = jobService.submit(id, user, predict);
@@ -85,7 +79,7 @@ public class CollectionRunController {
             data.put("pollUrl", "/api/v1/tasks/" + task.getId());
             return ApiResponse.ok(data, TraceContext.get());
         } catch (com.njivt.talent.common.exception.BusinessException e) {
-            return ApiResponse.fail(e.getErrorCode().getCode(), e.getMessage(), TraceContext.get());
+            throw e;
         }
     }
 

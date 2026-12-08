@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import javax.servlet.http.HttpServletRequest;
@@ -32,11 +33,19 @@ public class AuditController {
         this.rbac = rbac;
     }
 
-    /** 审计日志查询（只读）。角色只认 JWT 注入属性（AC-31）。 */
+    /**
+     * 审计日志查询（只读，游标分页）。角色只认 JWT 注入属性（AC-31）。
+     *
+     * <p>修复前一次返回全表，登录也写这张表，跑久了必然变慢。现在默认返回最近 200 条
+     * （上限 1000），用上一页最后一条 id 作为 {@code beforeId} 取更早的记录；
+     * 「全量」由 POST /audit/export 的 CSV 承担，AC-25 的可追溯性不受影响。</p>
+     */
     @GetMapping("/logs")
-    public ApiResponse<?> logs(HttpServletRequest request) {
+    public ApiResponse<?> logs(HttpServletRequest request,
+                              @RequestParam(name = "beforeId", required = false) Long beforeId,
+                              @RequestParam(name = "limit", required = false) Integer limit) {
         rbac.assertPermission(RequestRoles.roleOf(request), Permission.AUDIT_LOG_VIEW);
-        return ApiResponse.ok(service.queryAll(), TraceContext.get());
+        return ApiResponse.ok(service.queryPage(beforeId, limit), TraceContext.get());
     }
 
     /** 审计报表导出（CSV，只读）。 */

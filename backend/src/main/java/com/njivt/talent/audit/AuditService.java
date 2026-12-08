@@ -55,9 +55,22 @@ public class AuditService {
         return entry;
     }
 
-    /** 全量日志（只读副本）。 */
+    /** 全量日志（只读副本）。仅用于 CSV 导出与内部断言，页面查询走 {@link #queryPage}。 */
     public List<AuditLog> queryAll() {
         return Collections.unmodifiableList(new ArrayList<>(store.findAll()));
+    }
+
+    /** 默认页大小与上限：防止一次拉全表把审计页拖死。 */
+    public static final int DEFAULT_PAGE_SIZE = 200;
+    public static final int MAX_PAGE_SIZE = 1000;
+
+    /**
+     * 游标分页查询：{@code beforeId} 为上一页最后一条的 id（首页传 null）。
+     * 返回按时间正序的最近 N 条；调用方可拿最后一条 id 作为下一页游标。
+     */
+    public List<AuditLog> queryPage(Long beforeId, Integer limit) {
+        int size = limit == null ? DEFAULT_PAGE_SIZE : Math.max(1, Math.min(limit, MAX_PAGE_SIZE));
+        return Collections.unmodifiableList(new ArrayList<>(store.findPage(beforeId, size)));
     }
 
     /** 按操作类型过滤。 */

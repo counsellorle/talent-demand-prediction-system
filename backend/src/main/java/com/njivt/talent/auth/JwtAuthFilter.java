@@ -80,17 +80,21 @@ public class JwtAuthFilter implements Filter {
         }
     }
 
-    /** 免鉴权路径：探针 + 登录/刷新（获取令牌的入口）。 */
+    /**
+     * 免鉴权路径：直接问 {@link EndpointAccessPolicy}，不再自留一份清单。
+     *
+     * <p>修复前这里手写 5 条（/health、/ready、/actuator/health、login、refresh），
+     * 与策略表的 PUBLIC 规则是两份独立清单：只改一处就会出现"过滤器放行但策略拒绝"
+     * 或反之。现在单一来源，新增公开端点只需登记一次。</p>
+     */
     private boolean isPublic(HttpServletRequest req) {
         String path = req.getRequestURI();
-        if ("/health".equals(path) || "/ready".equals(path)) return true;
-        if ("/actuator/health".equals(path)) return true;
-        String method = req.getMethod();
-        if ("POST".equals(method)
-                && ("/api/v1/auth/login".equals(path) || "/api/v1/auth/refresh".equals(path))) {
-            return true;
+        String contextPath = req.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
+            path = path.substring(contextPath.length());
         }
-        return false;
+        return EndpointAccessPolicy.decide(req.getMethod(), path).getKind()
+                == EndpointAccessPolicy.Kind.PUBLIC;
     }
 
     private void writeError(HttpServletResponse resp, int status, String code, String message)

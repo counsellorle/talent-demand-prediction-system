@@ -1,5 +1,7 @@
 package com.njivt.talent.auth;
 
+import com.njivt.talent.common.exception.BusinessException;
+import com.njivt.talent.common.exception.ErrorCode;
 import com.njivt.talent.common.log.TraceContext;
 import com.njivt.talent.common.response.ApiResponse;
 import org.springframework.http.MediaType;
@@ -34,7 +36,8 @@ public class AuthController {
     @PostMapping(value = "/auth/login", produces = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<?> login(@RequestBody LoginRequest req) {
         if (req == null || req.getUsername() == null || req.getPassword() == null) {
-            return ApiResponse.fail("E400", "用户名与口令不能为空", TraceContext.get());
+            // P2：抛业务异常，由全局处理器映射为 401（原先返回 HTTP 200 + E400）
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名与口令不能为空");
         }
         AuthService.TokenPair pair = auth.login(req.getUsername(), req.getPassword());
         return ApiResponse.ok(new TokenView(pair.getAccessToken(), pair.getRefreshToken(),
@@ -44,7 +47,7 @@ public class AuthController {
     @PostMapping(value = "/auth/refresh", produces = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<?> refresh(@RequestBody RefreshRequest req) {
         if (req == null || req.getUsername() == null || req.getRefreshToken() == null) {
-            return ApiResponse.fail("E400", "用户名与刷新令牌不能为空", TraceContext.get());
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名与刷新令牌不能为空");
         }
         AuthService.RefreshedToken token = auth.refresh(req.getUsername(), req.getRefreshToken());
         return ApiResponse.ok(new AccessTokenView(token.getAccessToken(), token.getExpiresInMs()),

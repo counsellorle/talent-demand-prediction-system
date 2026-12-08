@@ -33,6 +33,14 @@ server:
 
 spring.lifecycle.timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:30s}
 
+# API 文档（P2）：/v3/api-docs 会暴露全部端点与参数结构，生产环境应关闭。
+# 默认开启便于联调；部署编排显式注入 SPRINGDOC_ENABLED=false。
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:true}
+  swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:true}
+
 management:
   endpoints:
     web:
@@ -105,6 +113,10 @@ app:
     jwt-filter-enabled: ${AUTH_JWT_FILTER_ENABLED:true}
     # 刷新令牌存储：memory（联调默认）/ redis（生产，需 spring.redis 可用）
     refresh-store: ${AUTH_REFRESH_STORE:memory}
+    # 登录失败限流（P2）：窗口期内失败达阈值即锁定；memory=单实例，多实例必须用 redis（否则阈值被放大 N 倍）
+    login-lock-store: ${AUTH_LOGIN_LOCK_STORE:memory}
+    login-max-failures: ${AUTH_LOGIN_MAX_FAILURES:5}
+    login-lock-minutes: ${AUTH_LOGIN_LOCK_MINUTES:15}
     # 用户凭证目录：格式 username:sha256(password):ROLE，逗号分隔；口令摘要来自环境变量，明文不入库
     accounts: ${AUTH_ACCOUNTS:}
   trace:

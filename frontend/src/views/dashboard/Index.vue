@@ -110,15 +110,15 @@ onMounted(load)
       </div>
 
       <el-row :gutter="14" class="row">
-        <el-col :span="16">
+        <el-col :xs="24" :sm="24" :lg="16">
           <SectionCard title="岗位需求趋势" :subtitle="`按月聚合 · 近 ${months} 个月 · 含平均月薪`">
             <template #actions>
               <span class="legend-note">数值来自 recruitment_demand 月度聚合</span>
             </template>
-            <TrendChart :categories="categories" :series="chartSeries" :height="272" y-name="需求量" />
+            <TrendChart :categories="categories" :series="chartSeries" :height="272" y-name="需求量" :loading="loading" />
           </SectionCard>
         </el-col>
-        <el-col :span="8">
+        <el-col :xs="24" :sm="24" :lg="8">
           <SectionCard title="技能需求排行" subtitle="按岗位技能记录数">
             <template #actions>
               <el-button link type="primary" size="small" @click="router.push('/analysis')">查看全部</el-button>
@@ -129,19 +129,19 @@ onMounted(load)
       </el-row>
 
       <el-row :gutter="14" class="row">
-        <el-col :span="10">
+        <el-col :xs="24" :sm="12" :lg="10">
           <SectionCard title="城市需求分布" subtitle="招聘需求按城市聚合">
             <RankBars v-if="data?.cityTop?.length" :items="data.cityTop" color="#1a8fa8" unit="条" />
             <el-empty v-else description="暂无城市维度数据" :image-size="60" />
           </SectionCard>
         </el-col>
-        <el-col :span="7">
+        <el-col :xs="24" :sm="12" :lg="7">
           <SectionCard title="学历结构" subtitle="需求按学历要求聚合">
             <RankBars v-if="education.length" :items="education" color="#6a5acd" unit="条" />
             <el-empty v-else description="暂无学历字段" :image-size="60" />
           </SectionCard>
         </el-col>
-        <el-col :span="7">
+        <el-col :xs="24" :sm="12" :lg="7">
           <SectionCard title="薪资分位" :subtitle="`样本 ${fmt(salary?.samples)} 条（有上下限记录）`">
             <div v-if="salary?.available" class="salary">
               <div class="salary-main">
@@ -193,7 +193,6 @@ onMounted(load)
 .page { max-width: 1500px; }
 .alert { margin-bottom: 14px; }
 .empty { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 60px 0; }
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .row { margin-top: 14px; }
 .legend-note { font-size: 11px; color: var(--text-3); }
 

@@ -160,7 +160,7 @@ onMounted(load)
     <el-empty v-else-if="data && !data.available" :description="data.note || '当前没有可用数据'" class="empty" />
 
     <template v-else>
-      <div class="kpi-grid">
+      <div class="kpi-grid kpi-grid--5">
         <StatCard label="招聘需求总量" :value="data?.demandTotal" unit="条" icon="database" tone="blue" :loading="loading" />
         <StatCard label="覆盖岗位数" :value="data?.positionTotal" unit="个" icon="overview" tone="violet" :loading="loading"
                   :note="`覆盖 ${fmt(data?.cityTotal)} 个城市`" />
@@ -174,12 +174,12 @@ onMounted(load)
       </div>
 
       <el-row :gutter="14" class="row">
-        <el-col :span="16">
+        <el-col :xs="24" :sm="24" :lg="16">
           <SectionCard title="月度需求与平均薪资" subtitle="柱：需求条数 · 线：平均月薪（有上下限记录）">
-            <TrendChart :categories="categories" :series="chartSeries" :height="268" y-name="需求条数" />
+            <TrendChart :categories="categories" :series="chartSeries" :height="268" y-name="需求条数" :loading="loading" />
           </SectionCard>
         </el-col>
-        <el-col :span="8">
+        <el-col :xs="24" :sm="24" :lg="8">
           <SectionCard title="城市需求分布" :subtitle="`共 ${fmt(data?.cityTotal)} 个城市`">
             <RankBars v-if="data?.cityTop?.length" :items="data.cityTop" color="#1a8fa8" unit="条" />
             <el-empty v-else description="当前筛选下无城市数据" :image-size="60" />
@@ -188,7 +188,7 @@ onMounted(load)
       </el-row>
 
       <el-row :gutter="14" class="row">
-        <el-col :span="16">
+        <el-col :xs="24" :sm="24" :lg="16">
           <SectionCard title="岗位需求明细" :subtitle="`按需求日期倒序 · 共 ${rows.length} 行（单次最多 100 行）`" :padded="false">
             <template #actions>
               <el-button link type="primary" size="small" @click="exportCsv">导出 CSV</el-button>
@@ -214,7 +214,7 @@ onMounted(load)
             </div>
           </SectionCard>
         </el-col>
-        <el-col :span="8">
+        <el-col :xs="24" :sm="24" :lg="8">
           <SectionCard title="技能需求排行" subtitle="当前筛选下按技能记录数">
             <RankBars v-if="data?.skillTop?.length" :items="data.skillTop" :max="data.skillTop[0]?.count ?? null" />
             <el-empty v-else description="暂无技能数据" :image-size="60" />
@@ -243,7 +243,6 @@ onMounted(load)
 .filter-label { font-size: 12px; color: var(--text-3); }
 .filter-result { margin-left: auto; font-size: 11.5px; color: var(--text-3); }
 
-.kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
 .row { margin-top: 14px; }
 .skills { color: var(--text-2); font-size: 12px; }
 .pager { display: flex; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--border); }

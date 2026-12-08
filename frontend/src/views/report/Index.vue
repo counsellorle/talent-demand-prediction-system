@@ -274,7 +274,6 @@ onBeforeUnmount(stopPolling)
 .alert { margin-bottom: 14px; }
 .progress-alert :deep(.el-alert__content) { width: 100%; }
 .progress-row { display: flex; align-items: center; gap: 14px; font-size: 12.5px; }
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .row { margin-top: 14px; }
 
 .featured { border-left: 3px solid var(--brand); }

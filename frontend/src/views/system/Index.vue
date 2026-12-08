@@ -391,13 +391,12 @@ onMounted(load)
 .page { max-width: 1500px; }
 .alert { margin-bottom: 14px; }
 .empty { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 60px 0; }
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .row { margin-top: 14px; }
 .tabs { padding: 0 16px; }
 .tabs :deep(.el-tabs__header) { margin-bottom: 14px; }
 .pane { padding-bottom: 16px; }
 
-.role-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.role-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .role-card { border: 1px solid var(--border); border-radius: 9px; padding: 12px 13px; background: #fcfdff; }
 .role-head { display: flex; align-items: center; gap: 6px; color: var(--brand); }
 .role-name { font-size: 13px; font-weight: 600; color: var(--text); }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
 import echarts, { type ECharts } from '@/utils/echarts'
 
 /**
@@ -25,12 +25,15 @@ const props = withDefaults(defineProps<{
   y2Name?: string
   showLegend?: boolean
   barWidth?: number
+  /** 首次加载中：不要显示「暂无数据」，否则数据到达前后会误报一次空态 */
+  loading?: boolean
 }>(), {
   height: 260,
   yName: '',
   y2Name: '',
   showLegend: true,
-  barWidth: 14
+  barWidth: 14,
+  loading: false
 })
 
 const el = ref<HTMLDivElement | null>(null)
@@ -38,6 +41,16 @@ let chart: ECharts | null = null
 let observer: ResizeObserver | null = null
 
 const PALETTE = ['#1f5fd4', '#0f9d68', '#e08a1e', '#6a5acd', '#1a8fa8']
+
+/**
+ * 柱宽：数据点很少（1–3 个月）时固定 14px 会变成一根细线，
+ * 看起来像渲染错误。少量数据时加粗到 30px，让单根柱子的视觉重量合理。
+ */
+const barWidthPx = computed(() => (props.categories.length <= 3 ? Math.max(props.barWidth, 30) : props.barWidth))
+
+/** 首屏加载且还没有任何数据时才显示占位层（已有数据时刷新不遮挡图表）。 */
+const showPlaceholder = computed(
+  () => props.loading && !props.series.some(s => s.data.some(v => v !== null && v !== undefined)))
 
 function render() {
   if (!el.value) return
@@ -100,7 +113,7 @@ function render() {
       symbol: 'circle',
       symbolSize: 5,
       showSymbol: false,
-      barWidth: s.type === 'bar' ? props.barWidth : undefined,
+      barWidth: s.type === 'bar' ? barWidthPx.value : undefined,
       itemStyle: {
         color: s.color ?? PALETTE[i % PALETTE.length],
         borderRadius: s.type === 'bar' ? [3, 3, 0, 0] : 0
@@ -120,7 +133,7 @@ function render() {
         : undefined,
       emphasis: { focus: 'series' }
     })),
-    graphic: hasData ? [] : [{
+    graphic: hasData ? [] : props.loading ? [] : [{
       type: 'text',
       left: 'center',
       top: 'middle',
@@ -138,7 +151,7 @@ onMounted(async () => {
   }
 })
 
-watch(() => [props.categories, props.series], () => render(), { deep: true })
+watch(() => [props.categories, props.series, props.loading], () => render(), { deep: true })
 
 onBeforeUnmount(() => {
   observer?.disconnect()
@@ -148,9 +161,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="el" class="chart" :style="{ height: `${height}px` }" />
+  <div class="chart-wrap" :class="{ 'is-loading': showPlaceholder }">
+    <div ref="el" class="chart" :style="{ height: `${height}px` }" />
+  </div>
 </template>
 
 <style scoped>
 .chart { width: 100%; }
+
+/* 首次加载时的占位：淡入淡出，避免图表区域出现一段空白或「暂无数据」 */
+.chart-wrap { position: relative; }
+.chart-wrap.is-loading::after {
+  content: ''; position: absolute; inset: 6px; border-radius: 8px;
+  background: linear-gradient(90deg, #f4f7fb, #eaeff7, #f4f7fb);
+  background-size: 200% 100%; animation: chart-shine 1.4s linear infinite;
+}
+@keyframes chart-shine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 </style>

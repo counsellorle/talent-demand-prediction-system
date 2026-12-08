@@ -90,3 +90,32 @@ export function firstAllowedPath(): string {
   }
   return '/login'
 }
+
+/**
+ * 各角色的默认落点（登录后、访问无权页面时的落点）。
+ *
+ * <p>为什么不直接用 firstAllowedPath：它按路由声明顺序取第一个有权的页面，
+ * 结果系统管理员登录后落到 /ai（AI 大模型），审计员落到 /system——都不是本角色的主战场。
+ * 这里显式声明"这个角色进来应该先看哪"，只有默认落点无权时才回退到 firstAllowedPath。</p>
+ */
+export const ROLE_HOME: Record<string, string> = {
+  SYSTEM_ADMIN: '/system',
+  SECURITY_ADMIN: '/system',
+  AUDITOR: '/system',
+  PROFESSIONAL_LEAD: '/dashboard',
+  TEACHER: '/dashboard',
+  DATA_ANALYST: '/dashboard'
+}
+
+/** 按角色取默认落点；账号多角色时取第一个「落点页面确实有权」的角色。 */
+export function landingPath(): string {
+  const roles = getAccessRoles()
+  const mine = permsFor(roles)
+  for (const role of roles) {
+    const home = ROLE_HOME[role]
+    if (!home) continue
+    const need = PAGE_ACCESS[home] ?? []
+    if (need.length === 0 || need.some(p => mine.includes(p))) return home
+  }
+  return firstAllowedPath()
+}

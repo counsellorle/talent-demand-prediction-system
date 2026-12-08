@@ -223,22 +223,22 @@ window.addEventListener('resize', resize)
       <el-empty v-else-if="!data" description="暂无预测数据，请先运行预测" />
       <template v-else>
         <el-row :gutter="16">
-          <el-col :span="6"><el-statistic title="需求指数" :value="data.demandIndex" /></el-col>
-          <el-col :span="6"><el-statistic title="覆盖岗位" :value="data.jobCount" /></el-col>
-          <el-col :span="6"><el-statistic title="热门技能" :value="data.skillCount" /></el-col>
-          <el-col :span="6"><el-statistic title="预警数" :value="data.alertCount" /></el-col>
+          <el-col :xs="12"><el-statistic title="需求指数" :value="data.demandIndex" /></el-col>
+          <el-col :xs="12"><el-statistic title="覆盖岗位" :value="data.jobCount" /></el-col>
+          <el-col :xs="12"><el-statistic title="热门技能" :value="data.skillCount" /></el-col>
+          <el-col :xs="12"><el-statistic title="预警数" :value="data.alertCount" /></el-col>
         </el-row>
 
         <el-alert v-if="data.conclusion" :closable="false" type="info" style="margin-top: 12px"
                   :title="`预测结论：${data.conclusion}`" />
 
         <el-row :gutter="16" style="margin-top: 16px">
-          <el-col :span="12">
+          <el-col :xs="24">
             <div class="section-title">需求趋势</div>
             <div v-if="trendPoints.length" ref="trendChart" class="chart"></div>
             <el-empty v-else description="预测结果暂不包含时间序列" :image-size="70" />
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24">
             <div class="section-title">维度热度排行</div>
             <div ref="rankingChart" class="chart"></div>
           </el-col>

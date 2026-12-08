@@ -235,7 +235,7 @@ onMounted(load)
     </div>
 
     <el-row :gutter="14" class="row">
-      <el-col :span="7">
+      <el-col :xs="24" :sm="10" :lg="7">
         <SectionCard title="课程列表" :subtitle="`共 ${courses.length} 门 · 点击查看知识点`" :padded="false">
           <div class="course-list">
             <button type="button" class="course-item" :class="{ active: selectedCourseId === null }"
@@ -259,7 +259,7 @@ onMounted(load)
         </SectionCard>
       </el-col>
 
-      <el-col :span="17">
+      <el-col :xs="24" :sm="14" :lg="17">
         <SectionCard :title="selectedCourse ? selectedCourse.courseName : '全部知识点'"
                      :subtitle="selectedCourse?.description || '按映射状态与名称筛选'">
           <template #actions>
@@ -306,7 +306,7 @@ onMounted(load)
     </el-row>
 
     <el-row :gutter="14" class="row">
-      <el-col :span="12">
+      <el-col :xs="24" :sm="12" :lg="12">
         <SectionCard title="课程更新建议" :subtitle="`待审批 ${updates.filter(u => u.status === 'PENDING').length} 条 · 审批后生效（INV-10）`">
           <template #actions>
             <el-button v-if="can('COURSE_UPDATE_SUBMIT')" link type="primary" size="small" @click="openUpdate">提交建议</el-button>
@@ -330,7 +330,7 @@ onMounted(load)
           <el-empty v-else description="暂无课程更新建议" :image-size="60" />
         </SectionCard>
       </el-col>
-      <el-col :span="12">
+      <el-col :xs="24" :sm="12" :lg="12">
         <SectionCard title="项目案例覆盖" :subtitle="coverage?.fullCoverage ? '六个工程环节全覆盖' : '缺口环节需补充案例'">
           <div class="phase-grid">
             <div v-for="phase in ['需求', '设计', '编码', '测试', '部署', '运维']" :key="phase" class="phase"
@@ -403,7 +403,6 @@ onMounted(load)
 <style scoped>
 .page { max-width: 1500px; }
 .alert { margin-bottom: 14px; }
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .row { margin-top: 14px; }
 
 .course-list { max-height: 480px; overflow-y: auto; padding: 6px; }
@@ -441,7 +440,7 @@ onMounted(load)
 .update-text { font-size: 11.5px; color: var(--text-2); margin: 4px 0; line-height: 1.6; }
 .update-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
 
-.phase-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.phase-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 7px; }
 .phase {
   display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: #0b6b49;
   background: var(--green-soft); border-radius: 6px; padding: 6px 8px;

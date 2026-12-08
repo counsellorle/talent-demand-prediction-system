@@ -182,7 +182,7 @@ onMounted(load)
     </div>
 
     <el-row :gutter="14" class="row">
-      <el-col :span="16">
+      <el-col :xs="24" :sm="24" :lg="16">
         <SectionCard title="调整建议清单" :subtitle="`按优先级排序 · 共 ${filtered.length} 条`">
           <template #actions>
             <el-radio-group v-model="activeType" size="small">
@@ -239,7 +239,7 @@ onMounted(load)
         </SectionCard>
       </el-col>
 
-      <el-col :span="8">
+      <el-col :xs="24" :sm="24" :lg="8">
         <SectionCard title="年度交付检查" :subtitle="`${year} 年度 · INV-04 要求确认 ≥ 4 项`">
           <div v-if="check" class="check">
             <div class="check-top">
@@ -286,7 +286,6 @@ onMounted(load)
 <style scoped>
 .page { max-width: 1500px; }
 .alert { margin-bottom: 14px; }
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .row { margin-top: 14px; }
 .loading-wrap { height: 180px; }
 

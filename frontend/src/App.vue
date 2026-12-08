@@ -128,6 +128,7 @@ async function onLogout(): Promise<void> {
             :to="item.path"
             class="nav-item"
             :class="{ active: activePath === item.path }"
+            :title="item.label"
           >
             <AppIcon :name="item.icon" :size="17" />
             <span>{{ item.label }}</span>
@@ -200,7 +201,11 @@ async function onLogout(): Promise<void> {
       </header>
 
       <main class="content">
-        <router-view />
+        <router-view v-slot="{ Component }">
+          <transition name="page" mode="out-in">
+            <component :is="Component" />
+          </transition>
+        </router-view>
       </main>
     </div>
 
@@ -291,4 +296,39 @@ async function onLogout(): Promise<void> {
 .pop-text { font-size: 12.5px; color: var(--text-3); margin: 0; line-height: 1.6; }
 .help p { font-size: 13px; color: var(--text-2); line-height: 1.8; margin: 0 0 8px; }
 .help b { color: var(--text); }
+
+/* ---------------- 路由切换过渡 ----------------
+   只做轻微上移淡入，不改变布局高度，避免内容区滚动位置跳动。 */
+.page-enter-active, .page-leave-active { transition: opacity 0.16s ease, transform 0.16s ease; }
+.page-enter-from { opacity: 0; transform: translateY(4px); }
+.page-leave-to { opacity: 0; }
+
+/* ---------------- 响应式 ----------------
+   1180px 以下：侧栏收为 64px 图标栏，把宽度让给数据区（表格与图表更需要横向空间）。
+   900px 以下：隐藏顶部搜索框与角色副标题，收紧页头与内容留白。 */
+@media (max-width: 1180px) {
+  .aside { width: 64px; }
+  .brand { justify-content: center; padding: 16px 8px 14px; }
+  .brand-text, .nav-group-label, .aside-foot { display: none; }
+  .nav { padding: 4px 8px 10px; }
+  .nav-group { margin-bottom: 10px; }
+  .nav-item { justify-content: center; padding: 10px 8px; }
+  .nav-item span { display: none; }
+  .nav-item.active::before { top: 10px; bottom: 10px; }
+  .content { padding: 16px 16px 22px; }
+}
+
+@media (max-width: 900px) {
+  .search { display: none; }
+  .crumb-group, .crumb-sep { display: none; }
+  .account-role { display: none; }
+  .header { padding: 0 14px; gap: 10px; height: 52px; }
+  .content { padding: 14px 13px 20px; }
+}
+
+@media (max-width: 640px) {
+  .header-right { gap: 4px; }
+  .account-text { display: none; }
+  .content { padding: 12px 10px 18px; }
+}
 </style>

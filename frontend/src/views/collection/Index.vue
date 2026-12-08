@@ -383,7 +383,7 @@ onBeforeUnmount(() => {
     </el-alert>
 
     <el-row :gutter="14" class="row">
-      <el-col :span="15">
+      <el-col :xs="24" :sm="24" :lg="15">
         <SectionCard title="导入链路"
                      :subtitle="latestRun ? `最近批次 #${latestRun.id} · ${ADAPTER_LABEL[latestRun.adapter] ?? latestRun.adapter}` : '尚未执行任何批次'">
           <div class="steps">
@@ -419,7 +419,7 @@ onBeforeUnmount(() => {
         </SectionCard>
       </el-col>
 
-      <el-col :span="9">
+      <el-col :xs="24" :sm="24" :lg="9">
         <SectionCard title="导入日志" subtitle="最近采集批次结果">
           <template #actions>
             <el-tag size="small" :type="summary?.persistence === 'jdbc' ? 'success' : 'warning'" effect="plain">
@@ -612,10 +612,9 @@ onBeforeUnmount(() => {
 .alert { margin-bottom: 14px; }
 .progress-alert :deep(.el-alert__content) { width: 100%; }
 .progress-row { display: flex; align-items: center; gap: 14px; font-size: 12.5px; }
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .row { margin-top: 14px; }
 
-.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .step {
   display: flex; gap: 8px; align-items: flex-start; padding: 10px;
   border: 1px solid var(--border); border-radius: 8px; background: #fbfcfe;

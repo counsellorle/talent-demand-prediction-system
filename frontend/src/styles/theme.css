@@ -96,3 +96,60 @@ a { color: var(--brand); text-decoration: none; }
 .page-sub { margin: 6px 0 0; color: var(--text-3); font-size: 12.5px; line-height: 1.6; }
 .muted { color: var(--text-3); }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+/* ---------- 指标卡栅格（全局统一，替代各页重复定义） ----------
+   auto-fit + minmax：宽屏 4–5 列铺满，窄屏自动降为 2 列/1 列，
+   不再出现"4 列硬挤导致标题折行、备注撑高"的问题。 */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(196px, 1fr));
+  gap: 14px;
+}
+/* 5 个指标卡（岗位分析页）在宽屏下仍然一行铺开，窄屏由 auto-fit 自动折行 */
+@media (min-width: 1400px) {
+  .kpi-grid.kpi-grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+/* 平板宽度：auto-fit 会算出 3 列并留下一个"孤儿卡"，强制 2×2 更稳 */
+@media (max-width: 900px) {
+  .kpi-grid, .kpi-grid.kpi-grid--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .kpi-grid, .kpi-grid.kpi-grid--5 { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- 消息提示避让页头 ----------
+   Element Plus 默认 top:20px，会压住面包屑与搜索框；统一下移到顶栏之下。 */
+.el-message { top: 62px !important; }
+
+/* ---------- 滚动条 ---------- */
+.el-table__body-wrapper,
+.el-scrollbar__wrap,
+.nav,
+.content { scrollbar-width: thin; scrollbar-color: #c9d5e6 transparent; }
+.el-table__body-wrapper::-webkit-scrollbar,
+.content::-webkit-scrollbar { width: 8px; height: 8px; }
+.el-table__body-wrapper::-webkit-scrollbar-thumb,
+.content::-webkit-scrollbar-thumb {
+  background: #ccd8e8; border-radius: 8px; border: 2px solid transparent; background-clip: content-box;
+}
+.el-table__body-wrapper::-webkit-scrollbar-thumb:hover,
+.content::-webkit-scrollbar-thumb:hover { background: #b3c4da; background-clip: content-box; }
+.el-table__body-wrapper::-webkit-scrollbar-track,
+.content::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- 键盘可访问性 ----------
+   鼠标点击不出现焦点框，Tab 键导航保留清晰轮廓。 */
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.el-button:focus-visible { outline: 2px solid var(--brand-600); outline-offset: 1px; }
+
+/* 表格横向溢出时，滚动区域给出可滚动暗示 */
+.el-table__body-wrapper { overscroll-behavior-x: contain; }
+
+/* ---------- 尊重「减少动效」偏好 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

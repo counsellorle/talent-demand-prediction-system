@@ -295,7 +295,7 @@ onMounted(load)
     </div>
 
     <SectionCard class="row" title="Token 用量趋势" subtitle="柱：tokens · 线：调用次数（数据来自网关 usage 字段）">
-      <TrendChart :categories="trendCategories" :series="trendSeries" :height="260" y-name="tokens" />
+      <TrendChart :categories="trendCategories" :series="trendSeries" :height="260" y-name="tokens" :loading="loading" />
     </SectionCard>
 
     <div class="grid-2 row">
@@ -412,8 +412,8 @@ onMounted(load)
 <style scoped>
 .page { max-width: 1500px; }
 .alert { margin-bottom: 14px; }
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; }
+@media (max-width: 1080px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
 .row { margin-top: 14px; }
 
 .eff { display: flex; flex-direction: column; gap: 9px; }

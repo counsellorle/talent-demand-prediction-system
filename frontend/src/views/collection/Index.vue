@@ -12,6 +12,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import { can } from '@/utils/perm'
 
 /**
  * 数据导入与分析（原型 6）。
@@ -350,10 +351,10 @@ onBeforeUnmount(() => {
       <template #actions>
         <el-checkbox v-model="predictAfter" label="采集后运行预测" size="default" />
         <el-button @click="load"><AppIcon name="refresh" :size="14" style="margin-right: 4px" />刷新</el-button>
-        <el-button @click="createVisible = true">
+        <el-button v-if="can('COLLECTION_CONFIG')" @click="createVisible = true">
           <AppIcon name="plus" :size="14" style="margin-right: 4px" />新建采集任务
         </el-button>
-        <el-button type="primary" @click="openImport">
+        <el-button v-if="can('COLLECTION_CONFIG')" type="primary" @click="openImport">
           <AppIcon name="download" :size="14" style="margin-right: 4px" />导入数据
         </el-button>
       </template>
@@ -475,7 +476,7 @@ onBeforeUnmount(() => {
         <el-table-column prop="lastRunSummary" label="最近结果" min-width="160" show-overflow-tooltip />
         <el-table-column label="操作" width="138" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" :loading="runningId === row.id"
+            <el-button v-if="can('COLLECTION_CONFIG')" link type="primary" size="small" :loading="runningId === row.id"
                        :disabled="runningId !== null" @click="execute(row)">执行采集</el-button>
             <el-button link size="small" @click="openHistory(row)">历史</el-button>
           </template>

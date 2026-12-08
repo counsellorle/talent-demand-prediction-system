@@ -9,6 +9,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import { can } from '@/utils/perm'
 
 /**
  * 专业调整建议（原型 4）。
@@ -152,10 +153,10 @@ onMounted(load)
         <el-select v-model="year" style="width: 116px" @change="load">
           <el-option v-for="y in yearOptions" :key="y" :value="y" :label="`${y} 年度`" />
         </el-select>
-        <el-button :loading="archiving" @click="archive">
+        <el-button v-if="can('REPORT_COMPILE')" :loading="archiving" @click="archive">
           <AppIcon name="report" :size="14" style="margin-right: 4px" />年度归档
         </el-button>
-        <el-button type="primary" :loading="deriving" @click="derive">
+        <el-button v-if="can('BUSINESS_DATA_APPROVE')" type="primary" :loading="deriving" @click="derive">
           <AppIcon name="spark" :size="14" style="margin-right: 4px" />从数据派生建议
         </el-button>
       </template>
@@ -194,7 +195,7 @@ onMounted(load)
 
           <div v-if="loading" class="loading-wrap" v-loading="true" />
           <el-empty v-else-if="!filtered.length" description="本年度尚无建议：点击右上「从数据派生建议」按真实技能需求生成">
-            <el-button type="primary" :loading="deriving" @click="derive">从数据派生建议</el-button>
+            <el-button v-if="can('BUSINESS_DATA_APPROVE')" type="primary" :loading="deriving" @click="derive">从数据派生建议</el-button>
           </el-empty>
 
           <div v-else class="advice-list">
@@ -227,7 +228,7 @@ onMounted(load)
                   影响专业：{{ item.targetMajor ?? '—' }}
                   <template v-if="item.confirmedBy"> · 确认人 {{ item.confirmedBy }}</template>
                 </span>
-                <el-button v-if="item.status !== 'CONFIRMED'" type="primary" plain size="small"
+                <el-button v-if="item.status !== 'CONFIRMED' && can('ADJUSTMENT_CONFIRM')" type="primary" plain size="small"
                            :loading="confirmingId === item.id" @click="confirm(item)">
                   确认建议
                 </el-button>
@@ -250,7 +251,7 @@ onMounted(load)
             <el-progress :percentage="progress" :stroke-width="7" :show-text="false"
                          :color="check.passed ? '#0f9d68' : '#e08a1e'" />
             <p class="check-msg">{{ check.message }}</p>
-            <el-button size="small" :loading="archiving" @click="archive">生成年度归档记录</el-button>
+            <el-button v-if="can('REPORT_COMPILE')" size="small" :loading="archiving" @click="archive">生成年度归档记录</el-button>
           </div>
           <el-empty v-else description="暂无检查结果" :image-size="60" />
         </SectionCard>

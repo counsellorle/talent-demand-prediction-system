@@ -10,6 +10,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import { can } from '@/utils/perm'
 
 /**
  * 报告与成果（原型 7）。
@@ -153,7 +154,7 @@ onBeforeUnmount(stopPolling)
                 subtitle="年度人才需求与专业建设分析报告的生成、归档与多格式导出，内容全部来自已入库统计数据">
       <template #actions>
         <el-button @click="load"><AppIcon name="refresh" :size="14" style="margin-right: 4px" />刷新</el-button>
-        <el-button type="primary" @click="dialogVisible = true">
+        <el-button v-if="can('REPORT_COMPILE')" type="primary" @click="dialogVisible = true">
           <AppIcon name="report" :size="14" style="margin-right: 4px" />生成报告
         </el-button>
       </template>
@@ -203,13 +204,13 @@ onBeforeUnmount(stopPolling)
           <div v-if="latest.failMessage" class="fail">{{ latest.failMessage }}</div>
         </div>
         <div class="featured-actions">
-          <template v-if="formatsOf(latest).length">
+          <template v-if="formatsOf(latest).length && can('RESOURCE_DOWNLOAD')">
             <el-button v-for="f in formatsOf(latest)" :key="f" type="primary" plain size="small"
                        :loading="downloading === `${latest.id}-${f}`" @click="download(latest, f)">
               <AppIcon name="download" :size="13" style="margin-right: 4px" />{{ formatLabel(f) }}
             </el-button>
           </template>
-          <span v-else class="muted">暂无可下载文件</span>
+          <span v-else class="muted">{{ formatsOf(latest).length ? '当前角色无下载权限' : '暂无可下载文件' }}</span>
         </div>
       </div>
     </SectionCard>
@@ -230,13 +231,13 @@ onBeforeUnmount(stopPolling)
         <el-table-column prop="generatedAt" label="生成时间" width="170" />
         <el-table-column label="下载" min-width="220">
           <template #default="{ row }">
-            <template v-if="formatsOf(row).length">
+            <template v-if="formatsOf(row).length && can('RESOURCE_DOWNLOAD')">
               <el-button v-for="f in formatsOf(row)" :key="f" link type="primary" size="small"
                          :loading="downloading === `${row.id}-${f}`" @click="download(row, f)">
                 {{ formatLabel(f) }}
               </el-button>
             </template>
-            <span v-else class="muted">—</span>
+            <span v-else class="muted">{{ formatsOf(row).length ? '无下载权限' : '—' }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="failMessage" label="失败原因" min-width="160" show-overflow-tooltip />

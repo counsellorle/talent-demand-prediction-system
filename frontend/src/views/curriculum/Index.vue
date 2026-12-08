@@ -10,6 +10,7 @@ import {
 } from '@/api/curriculum'
 import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
+import { can } from '@/utils/perm'
 import SectionCard from '@/components/SectionCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
 
@@ -205,9 +206,9 @@ onMounted(load)
     <PageHeader title="课程体系与知识点"
                 subtitle="课程—知识点—技能标签三级联动；映射状态实时判定，未命中不冒充已关联">
       <template #actions>
-        <el-button @click="courseDialog = true"><AppIcon name="plus" :size="14" style="margin-right: 4px" />新增课程</el-button>
-        <el-button @click="pointDialog = true"><AppIcon name="plus" :size="14" style="margin-right: 4px" />新增知识点</el-button>
-        <el-button type="primary" :loading="mapping" @click="doMapping">
+        <el-button v-if="can('COURSE_UPDATE_APPROVE')" @click="courseDialog = true"><AppIcon name="plus" :size="14" style="margin-right: 4px" />新增课程</el-button>
+        <el-button v-if="can('COURSE_UPDATE_APPROVE')" @click="pointDialog = true"><AppIcon name="plus" :size="14" style="margin-right: 4px" />新增知识点</el-button>
+        <el-button v-if="can('COURSE_UPDATE_APPROVE')" type="primary" :loading="mapping" @click="doMapping">
           <AppIcon name="link" :size="14" style="margin-right: 4px" />对齐映射
         </el-button>
       </template>
@@ -308,7 +309,7 @@ onMounted(load)
       <el-col :span="12">
         <SectionCard title="课程更新建议" :subtitle="`待审批 ${updates.filter(u => u.status === 'PENDING').length} 条 · 审批后生效（INV-10）`">
           <template #actions>
-            <el-button link type="primary" size="small" @click="openUpdate">提交建议</el-button>
+            <el-button v-if="can('COURSE_UPDATE_SUBMIT')" link type="primary" size="small" @click="openUpdate">提交建议</el-button>
           </template>
           <div v-if="updates.length" class="update-list">
             <div v-for="u in updates" :key="u.id" class="update-item">
@@ -321,7 +322,7 @@ onMounted(load)
                 <el-tag size="small" :type="u.status === 'APPROVED' ? 'success' : u.status === 'REJECTED' ? 'danger' : 'info'">
                   {{ u.status === 'APPROVED' ? '已通过' : u.status === 'REJECTED' ? '已驳回' : '待审批' }}
                 </el-tag>
-                <el-button v-if="u.status === 'PENDING'" link type="primary" size="small"
+                <el-button v-if="u.status === 'PENDING' && can('COURSE_UPDATE_APPROVE')" link type="primary" size="small"
                            :loading="approvingId === u.id" @click="approve(u)">审批</el-button>
               </div>
             </div>

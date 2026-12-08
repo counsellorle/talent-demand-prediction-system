@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { logout } from '@/api/auth'
 import { getAccessRoles, getAuthUsername } from '@/api/client'
+import { canAny, permsFor, PAGE_ACCESS, Permission } from '@/utils/perm'
 import AppIcon from '@/components/AppIcon.vue'
 
 /**
@@ -45,6 +46,24 @@ const ROLE_LABELS: Record<string, string> = {
 }
 
 const isPublicPage = computed(() => route.meta.public === true)
+
+/**
+ * 导航按角色过滤（P2）：无该页任何准入权限的菜单项不显示，
+ * 与路由守卫、后端 EndpointAccessPolicy 共用 PAGE_ACCESS 一份映射。
+ * roleList 在路由变化时刷新，这里随之重算。
+ */
+const visibleNav = computed(() => {
+  const mine = permsFor(roleList.value)   // 显式依赖 roleList，登录/切换账号后重算
+  return NAV
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => {
+        const perm = PAGE_ACCESS[item.path] as Permission[] | undefined
+        return !perm || perm.length === 0 || perm.some(p => mine.includes(p))
+      })
+    }))
+    .filter(group => group.items.length > 0)
+})
 const activePath = computed(() => (route.path === '/prediction' ? '/analysis' : route.path))
 const current = computed(() => {
   for (const nav of NAV) {
@@ -101,7 +120,7 @@ async function onLogout(): Promise<void> {
       </div>
 
       <nav class="nav">
-        <div v-for="group in NAV" :key="group.group" class="nav-group">
+        <div v-for="group in visibleNav" :key="group.group" class="nav-group">
           <div class="nav-group-label">{{ group.group }}</div>
           <router-link
             v-for="item in group.items"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
-import * as echarts from 'echarts'
+import echarts, { type ECharts } from '@/utils/echarts'
 
 /**
  * ECharts 折线/柱状封装。数据全部由父组件从后端统计结果传入，
@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<{
 })
 
 const el = ref<HTMLDivElement | null>(null)
-let chart: echarts.ECharts | null = null
+let chart: ECharts | null = null
 let observer: ResizeObserver | null = null
 
 const PALETTE = ['#1f5fd4', '#0f9d68', '#e08a1e', '#6a5acd', '#1a8fa8']

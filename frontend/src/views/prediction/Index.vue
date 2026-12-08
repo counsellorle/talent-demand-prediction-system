@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-import * as echarts from 'echarts'
+import echarts, { type ECharts } from '@/utils/echarts'
 import {
   queryPrediction, queryWarnings, runPrediction, getTask,
   type PredictionQuery, type PredictionSnapshot, type WarningResult,
@@ -22,8 +22,8 @@ const trendPoints = computed(() => aggregateTrend(data.value?.trend))
 
 const trendChart = ref<HTMLDivElement | null>(null)
 const rankingChart = ref<HTMLDivElement | null>(null)
-let trendInstance: echarts.ECharts | null = null
-let rankingInstance: echarts.ECharts | null = null
+let trendInstance: ECharts | null = null
+let rankingInstance: ECharts | null = null
 
 // 触发预测输入（公开数据决策 OPEN-06：默认来源标注为公开招聘数据）
 const running = ref(false)

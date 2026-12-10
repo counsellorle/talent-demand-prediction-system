@@ -113,6 +113,25 @@ docker compose --env-file .env up -d
 echo -n '你的口令' | sha256sum
 ```
 
+**改了口令却登不上？** 种子账号只在 `sys_account` **为空**时按 `AUTH_ACCOUNTS` 导入一次，
+表里已有行时改 `.env` 完全无效（旧摘要留着、新摘要进不来），表现为「改了 .env、重启了、
+还是 401」。改口令必须走这三步：
+
+```bash
+# 1) 算好摘要，替换 .env 里的 AUTH_ACCOUNTS
+echo -n '你的新口令' | sha256sum
+
+# 2) 清空种子表（只清这一张，业务数据不受影响）
+docker exec talent-mysql mysql -u"$(grep ^DB_USER .env | cut -d= -f2)" \
+  -p"$(grep ^DB_PASSWORD .env | cut -d= -f2)" talent_db -e "TRUNCATE TABLE sys_account"
+
+# 3) 重启后端，让种子重新导入
+docker compose --env-file .env restart backend
+```
+
+`.env.example` 里给的摘要对应公开演示口令 `Init@2026`（三个账号同一口令），**仅为让你起来后能登录**，
+生产环境第一步就是换掉它。
+
 **Nacos 不再是必填项。** 后端没有引入 `spring-cloud-alibaba`（pom 无依赖、yml 无配置、
 代码零引用、生产日志零条 nacos 记录），compose 里已移除 `depends_on: nacos`。
 `.env.example` 给的 `NACOS_AUTH_TOKEN` 是可直接使用的公开占位串，生产替换为自己的
@@ -160,7 +179,20 @@ cd backend && mvn -DskipTests package && docker build -f Dockerfile.runtime -t t
 
 # 前端
 cd frontend && docker build -t talent-frontend:1.0 .
+
+# 前端（国内网络建议换 npm 源，见下方说明）
+cd frontend && docker build --build-arg NPM_REGISTRY=https://registry.npmmirror.com/ -t talent-frontend:1.0 .
 ```
+
+**前端构建卡在 `RUN npm ci` 十几分钟然后失败？** 大概率是 npm 官方源在当前网络下不可用，
+不是 Dockerfile 的问题。实测症状：容器内 `npm ping` 能通（单连接正常），但 `npm ci` 的并发下载
+收不到数据，300s idle 超时后整次构建失败，报 `EIDLETIMEOUT: registry.npmjs.org:443`；同一台机器
+手动 `npm ci` 有时又能成功，于是很容易误判成「Docker 环境玄学」。换源可解：同一份代码用
+`registry.npmmirror.com` 实测 `npm ci` 7s 完成、整镜像 26s 构建通过。
+
+`frontend/Dockerfile` 因此暴露了 `NPM_REGISTRY` 构建参数（默认官方源，不改变默认行为），
+并按 `--mount=type=cache` 缓存 `/root/.npm`，失败重试不必从零重下。该语法需要 BuildKit
+（Docker 23+ 默认开启）；若有人显式设置 `DOCKER_BUILDKIT=0`，构建会直接报错而非静默降级。
 
 `backend/Dockerfile.runtime` 要求 `backend/target/` 下存在 jar；`backend/.dockerignore` 已放行 `target/*.jar`，改版本号不需改 Dockerfile。
 

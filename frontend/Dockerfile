@@ -12,17 +12,33 @@
 #
 # 构建（在 frontend/ 目录）：
 #   docker build -t talent-frontend:1.0 .
+#   # 国内网络建议换源（见下方 NPM_REGISTRY 说明）：
+#   docker build --build-arg NPM_REGISTRY=https://registry.npmmirror.com/ -t talent-frontend:1.0 .
 #
 # Nginx 配置不放进镜像：deploy/nginx/nginx.conf 依赖 upstream backend:8080（编排内的服务名），
 # 由 docker compose 以卷挂载注入，避免把编排拓扑写死进镜像。
 
 # ---------- 阶段 1：构建 ----------
 FROM node:20-alpine AS build
+
+# npm 源。默认官方源，国内网络建议改用镜像源：
+#   docker build --build-arg NPM_REGISTRY=https://registry.npmmirror.com/ -t talent-frontend:1.0 .
+# 为什么需要这个开关：实测官方源在部分网络下能完成 TCP/TLS 握手却收不到数据，
+# npm 会在 300s idle 超时后整次构建失败（报 EIDLETIMEOUT: registry.npmjs.org:443），
+# 表现为 docker build 卡在 RUN npm ci 十几分钟；宿主机上手动 npm 却可能正常。
+# 原因在出网链路，不在 Dockerfile，故保留官方源为默认值、把选择权交给构建者。
+# npm 9+ 的 replace-registry-host 默认取 npmjs，会按本参数改写 lock 里的 resolved 地址，
+# package-lock.json 无需为换源重生成。
+ARG NPM_REGISTRY=https://registry.npmjs.org/
+
 WORKDIR /app
 
 # 先装依赖、后拷源码：源码改动不会导致重新 npm ci
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# --mount 缓存 /root/.npm：换源或网络抖动导致失败后重试，不必从零重下（需 BuildKit，
+# Docker 23+ 默认开启；若显式设置 DOCKER_BUILDKIT=0，该语法不被支持，构建会直接报错）
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --no-audit --no-fund --registry=${NPM_REGISTRY} --fetch-retries=5
 
 COPY . .
 RUN npm run build

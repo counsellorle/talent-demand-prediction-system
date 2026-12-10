@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 /**
@@ -115,8 +116,18 @@ public class AuthConfig {
         return new ConfigurableUserDirectory(accountsConfig);
     }
 
-    /** 账号维护能力：与上面的目录是同一个实例，避免"能读到的账号列表"和"能改的账号列表"不一致。 */
+    /**
+     * 账号维护能力：与上面的目录是同一个实例，避免"能读到的账号列表"和"能改的账号列表"不一致。
+     *
+     * <p>必须标 {@code @Primary}：JdbcUserDirectory / ConfigurableUserDirectory 都同时实现了
+     * {@link AuthService.UserDirectory} 与 {@link AccountAdmin}，于是按类型查找 {@code AccountAdmin}
+     * 会同时命中 userDirectory 与 accountAdmin 两个 bean（虽然指向同一实例），
+     * 造成 AccountController 构造注入 {@code NoUniqueBeanDefinitionException}。
+     * 该问题只在 APP_PERSISTENCE=jdbc 且存在 JdbcTemplate 时触发，内存模式的单测覆盖不到，
+     * 故由源码构建镜像后的启动验证暴露出来。</p>
+     */
     @Bean
+    @Primary
     public AccountAdmin accountAdmin(AuthService.UserDirectory directory) {
         if (directory instanceof AccountAdmin) {
             return (AccountAdmin) directory;

@@ -75,7 +75,7 @@
 
 ### 4.1 容器化部署（推荐）
 
-前置：Docker + Docker Compose、已构建的后端 jar。
+前置：Docker 20.10+（BuildKit 默认开启，后端镜像用 cache mount 缓存依赖层）、Docker Compose v2。
 
 ```bash
 cd deploy
@@ -93,13 +93,38 @@ docker compose --env-file .env up -d
 
 访问 `http://<部署机>/`。数据库迁移由 Flyway 在启动时自动执行，无需手工建表。
 
-**构建后端镜像**（Dockerfile 依赖固定文件名，勿改名）：
+#### 镜像构建
+
+前端与后端都在镜像内完成构建，目标机不需要预装 Java 或 Node：
+
+| 镜像 | Dockerfile | 构建上下文 | 说明 |
+|---|---|---|---|
+| `talent-backend:1.0` | `backend/Dockerfile` | `backend/` | 多阶段：Maven 编译 → 仅 JRE 运行 |
+| `talent-backend:1.0`（备选） | `backend/Dockerfile.runtime` | `backend/` | 直接装本地已编译的 jar，免拉 Maven 依赖 |
+| `talent-frontend:1.0` | `frontend/Dockerfile` | `frontend/` | 多阶段：Node 构建 → Nginx 托管静态产物 |
 
 ```bash
-cd backend && mvn clean package
-scp target/talent-backend-0.0.1-SNAPSHOT.jar <部署机>:/opt/talent/app/
-ssh <部署机> 'cd /opt/talent/app && docker build -t talent-backend:1.0 . && docker compose up -d --force-recreate backend'
+# 后端（两条路选一条，产物 tag 相同）
+cd backend && docker build -t talent-backend:1.0 .
+cd backend && mvn -DskipTests package && docker build -f Dockerfile.runtime -t talent-backend:1.0 .
+
+# 前端
+cd frontend && docker build -t talent-frontend:1.0 .
 ```
+
+`backend/Dockerfile.runtime` 要求 `backend/target/` 下存在 jar；`backend/.dockerignore` 已放行 `target/*.jar`，改版本号不需改 Dockerfile。
+
+**部署前必做：目录属主。** 镜像内以非 root 用户 `app`（uid/gid 10001）运行；报告与上传目录是宿主机 bind mount，必须让 10001 可写，否则导出报告与上传导入会失败——容器能正常启动，故障只在用到这两个功能时才暴露：
+
+```bash
+chown -R 10001:10001 /opt/talent/reports /opt/talent/uploads
+```
+
+`/opt/talent/data` 为只读挂载（`:ro`），无需改属主。
+
+**部署机不放源码时**：compose 的 nginx 服务带 `build.context: ../frontend`，目标机若无前端源码，用 `docker save talent-frontend:1.0 | ssh <部署机> 'docker load'` 预先导入镜像即可——`image` 已存在时 `docker compose up -d` 不会触发构建。
+
+**TLS 说明**：后端镜像 ENTRYPOINT 固定 `-Djdk.tls.client.protocols=TLSv1.2`。Temurin 8u514 默认启用 TLS1.3，与本项目 MySQL 8.0 的 TLS1.3 实现握手失败（实测表现为启动即 `SSLHandshakeException: handshake_failure`）。通信仍加密，只是客户端协议限为 1.2；升级 MySQL 或更换 JDK 后需重测再决定是否移除。
 
 镜像 tag 不变时 `docker compose up -d` **不会**重建容器，必须加 `--force-recreate`。
 
@@ -193,6 +218,8 @@ CI（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在每次 push / P
 | [`plan.md`](plan.md) | 技术方案：架构、数据模型、接口契约、非功能设计 |
 | [`tasks.md`](tasks.md) | 任务台账：里程碑、任务状态、增量迭代记录 |
 | [`db-design.md`](db-design.md) | 数据库设计说明 |
+| [`demo-walkthrough.md`](demo-walkthrough.md) | 功能演示录制脚本：分镜、数据基线、录制前自检流程 |
+| [`scripts/verify/`](scripts/verify) | 端到端验收脚本：接口层 `core-e2e.mjs`、浏览器层 `ui-walk.mjs` |
 | [`deploy/.env.example`](deploy/.env.example) | 全部部署环境变量与取值规则 |
 
 ---

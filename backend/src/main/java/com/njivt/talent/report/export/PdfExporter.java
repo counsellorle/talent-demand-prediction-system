@@ -6,12 +6,14 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
+import org.apache.fontbox.ttf.TrueTypeCollection;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * T-048 / AC-22：PDF 导出（PDFBox + 内嵌中文字体，D-07）。
@@ -25,6 +27,10 @@ public class PdfExporter implements ReportExporter {
             "C:/Windows/Fonts/simhei.ttf",
             "C:/Windows/Fonts/msyh.ttc",
             "C:/Windows/Fonts/simsun.ttc",
+            // 部署机宿主字体（compose 把 ${TALENT_HOME}/fonts 挂到 /opt/talent/fonts）
+            "/opt/talent/fonts/simhei.ttf",
+            // 镜像自带的文泉驿正黑：Alpine 与 Debian 系路径不同，两个都探测
+            "/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc",
             "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
     };
@@ -48,8 +54,11 @@ public class PdfExporter implements ReportExporter {
             throw new ReportExportException("中文字体缺失，无法导出 PDF（请配置 app.report.font-path）");
         }
         PDDocument doc = new PDDocument();
+        // .ttc 集合必须活到 doc.save() 之后：PDFBox 的字形子集化延迟到保存时执行，
+        // 提前关闭会让嵌入阶段读到已关闭的数据流（现象是 message 为 null 的 NPE）。
+        TrueTypeCollection[] ttcHolder = new TrueTypeCollection[1];
         try {
-            PDFont font = PDType0Font.load(doc, new File(resolved));
+            PDFont font = loadFont(doc, resolved, ttcHolder);
             PDPage page = new PDPage(PDRectangle.A4);
             doc.addPage(page);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -104,6 +113,10 @@ public class PdfExporter implements ReportExporter {
             throw new ReportExportException("PDF 导出失败: " + e.getMessage(), e);
         } finally {
             try { doc.close(); } catch (Exception ignored) { }
+            // 文档关闭后再释放字体集合句柄，避免长期运行累积文件描述符
+            if (ttcHolder[0] != null) {
+                try { ttcHolder[0].close(); } catch (Exception ignored) { }
+            }
         }
     }
 
@@ -126,6 +139,32 @@ public class PdfExporter implements ReportExporter {
             sb.append(values.get(i) == null ? "" : values.get(i));
         }
         return sb.toString();
+    }
+
+    /**
+     * 按扩展名加载字体。.ttc 是「字体集合」（一个文件打包多个字重），
+     * PDType0Font.load(doc, File) 内部用 TTFParser 直接解析，遇到集合头会抛异常；
+     * 必须先经 TrueTypeCollection 取出具体字体再嵌入。
+     * 生产用 simhei.ttf 走第一条快路径，容器内回退的文泉驿正黑是 .ttc，走集合分支。
+     */
+    private PDFont loadFont(PDDocument doc, String path, TrueTypeCollection[] holder) throws Exception {
+        if (!path.toLowerCase(Locale.ROOT).endsWith(".ttc")) {
+            return PDType0Font.load(doc, new File(path));
+        }
+        TrueTypeCollection collection = new TrueTypeCollection(new File(path));
+        // 交给调用方统一释放：子集化发生在 doc.save()，此时集合还不能关
+        holder[0] = collection;
+        final PDFont[] picked = new PDFont[1];
+        // 集合里取第一个可用字体即可：本项目只用它排版中文，不区分字重
+        collection.processAllFonts(ttf -> {
+            if (picked[0] == null) {
+                picked[0] = PDType0Font.load(doc, ttf, true);
+            }
+        });
+        if (picked[0] == null) {
+            throw new ReportExportException("字体集合中没有可用字体: " + path);
+        }
+        return picked[0];
     }
 
     /** 字体解析：显式路径优先，其次探测常见中文字体；均已验证文件存在。 */

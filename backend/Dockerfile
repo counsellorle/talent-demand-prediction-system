@@ -27,7 +27,15 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -q -DskipTests package
 FROM eclipse-temurin:8-jre-alpine
 
 # tzdata：容器内 TZ=Asia/Shanghai 需要时区库，alpine 精简版默认不含
-RUN apk add --no-cache tzdata \
+# libgcc：JDK 自带的 libfontmanager.so 依赖 libgcc_s.so.1，Alpine 基础镜像不含这个库。
+#   缺它时 JRE 一碰 AWT 就抛 UnsatisfiedLinkError——表现为 POI 导出 Excel / 报告生成失败，
+#   而启动、登录、查询全部正常，属于只在用到导出时才暴露的问题（实测 2026-12-10）。
+# freetype 与 libfontconfig 由 font-wqy-zenhei 的依赖带出，不必显式声明。
+# font-wqy-zenhei：报告导出 PDF 内嵌中文所需。镜像自带的 DejaVu 不含中日韩字形，
+#   缺中文字体时 PdfExporter 会显式报错而不是输出乱码。装在镜像里是为了让目标机
+#   不必额外准备 simhei.ttf；宿主 /opt/talent/fonts 若存在同名字体仍优先命中。
+#   该包只提供 .ttc（字体集合），PdfExporter 已按扩展名分流用 TrueTypeCollection 解析。
+RUN apk add --no-cache tzdata font-wqy-zenhei libgcc \
  && addgroup -S -g 10001 app \
  && adduser -S -u 10001 -G app app
 

@@ -76,12 +76,59 @@
 ### 4.1 容器化部署（推荐）
 
 前置：Docker 20.10+（BuildKit 默认开启，后端镜像用 cache mount 缓存依赖层）、Docker Compose v2。
+目标机不需要预装 Java、Node 或 Maven —— 编译都发生在镜像构建阶段。
+
+#### 从零跑起来
 
 ```bash
-cd deploy
-cp .env.example .env          # 填入真实值，禁止提交
+git clone <仓库地址> && cd <仓库目录>/deploy
+
+# 1) 环境变量：样例里所有 CHANGE_ME 都必须替换，禁止把 .env 提交入库
+cp .env.example .env
+
+# 2) 宿主根目录与属主
+#    先给 TALENT_HOME 赋值：.env 里的变量不会自动进入 shell，未赋值时
+#    "$TALENT_HOME"/mysql 会展开成 /mysql，以 root 执行就在根目录建了一堆目录。
+#    若你在 .env 里改过 TALENT_HOME，这里要同步改成同一个值。
+TALENT_HOME=/opt/talent
+mkdir -p "$TALENT_HOME"/mysql "$TALENT_HOME"/redis  "$TALENT_HOME"/reports \
+         "$TALENT_HOME"/uploads "$TALENT_HOME"/data "$TALENT_HOME"/fonts
+chown -R 10001:10001 "$TALENT_HOME"/reports "$TALENT_HOME"/uploads
+
+# 3) 启动：镜像不存在时自动构建后端与前端
 docker compose --env-file .env up -d
 ```
+
+访问 `http://<部署机>/`。Flyway 在应用启动时自动建表，无需手工执行 SQL。
+
+**最容易漏的两个必填项**（缺任何一个都表现为「后端起不来」，而报错藏在容器日志里）：
+
+```bash
+# 1) AI_LLM_GATEWAY_URL 与 AI_LLM_API_KEY 是启动必填项（@NotBlank，T-004 快速失败）。
+#    没有真实密钥就填占位值 CHANGE_ME —— 系统能正常启动与登录，只是 AI 功能会失败。
+#    拿到密钥后可改 .env 重启，或登录后在「AI 设置」页填写（存库，优先级更高）。
+
+# 2) AUTH_ACCOUNTS 里的初始账号是 username:sha256(口令):ROLE 格式
+#    空库首次启动靠它登录，登录后可在「账号管理」改口令并改为 PBKDF2 加盐存储
+echo -n '你的口令' | sha256sum
+```
+
+**Nacos 不再是必填项。** 后端没有引入 `spring-cloud-alibaba`（pom 无依赖、yml 无配置、
+代码零引用、生产日志零条 nacos 记录），compose 里已移除 `depends_on: nacos`。
+`.env.example` 给的 `NACOS_AUTH_TOKEN` 是可直接使用的公开占位串，生产替换为自己的
+`openssl rand -base64 32` 即可。若确认不用注册中心，可删掉该服务回收约 480 MB 内存。
+
+**业务数据不随仓库分发。** 起来后驾驶舱是空的，属预期行为。用 `samples/import-ok.csv`
+走「数据导入」即可看到需求趋势，或在采集任务里配置 HTTP 数据源。
+
+**初始账号只有三个管理角色，没有业务权限。** `AUTH_ACCOUNTS` 里的 sysadmin / secadmin /
+auditor 对应系统管理员、安全管理员、审计员，按三员分立设计**不参与业务数据操作**——
+例如系统管理员编制报告会被拒（`E403 角色[系统管理员]无权限执行[报告编制]`）。
+要用业务功能，先以 sysadmin 登录，在「账号管理」里新建 `DATA_ANALYST` 等角色账号，
+再用新账号做采集、导入、报告编制。
+
+
+#### 服务与端口
 
 | 服务 | 端口 | 对外 |
 |---|---|---|
@@ -91,21 +138,24 @@ docker compose --env-file .env up -d
 | redis | 6379 | ❌ 绑 `127.0.0.1` |
 | nacos | 8848 / 9848 / 9849 | ❌ 绑 `127.0.0.1` |
 
-访问 `http://<部署机>/`。数据库迁移由 Flyway 在启动时自动执行，无需手工建表。
-
 #### 镜像构建
+
+通常不需要手动执行：`docker compose up -d` 在镜像不存在时会按 `build:` 字段自动构建。
+下面的命令用于单独预热镜像，或在构建失败时定位问题。
 
 前端与后端都在镜像内完成构建，目标机不需要预装 Java 或 Node：
 
 | 镜像 | Dockerfile | 构建上下文 | 说明 |
 |---|---|---|---|
 | `talent-backend:1.0` | `backend/Dockerfile` | `backend/` | 多阶段：Maven 编译 → 仅 JRE 运行 |
-| `talent-backend:1.0`（备选） | `backend/Dockerfile.runtime` | `backend/` | 直接装本地已编译的 jar，免拉 Maven 依赖 |
+| `talent-backend:1.0`（备选） | `backend/Dockerfile.runtime` | `backend/` | 直接装本地已编译的 jar，免拉 Maven 依赖；**要求宿主机已装 JDK 8 + Maven** |
 | `talent-frontend:1.0` | `frontend/Dockerfile` | `frontend/` | 多阶段：Node 构建 → Nginx 托管静态产物 |
 
 ```bash
-# 后端（两条路选一条，产物 tag 相同）
+# 陌生人或 CI 用这条：宿主机不需要 Java/Maven，编译全在镜像里完成
 cd backend && docker build -t talent-backend:1.0 .
+
+# 只想跳过拉 Maven 依赖时才用这条（宿主机需 JDK 8 + Maven，先本地产出 jar）
 cd backend && mvn -DskipTests package && docker build -f Dockerfile.runtime -t talent-backend:1.0 .
 
 # 前端
@@ -114,15 +164,24 @@ cd frontend && docker build -t talent-frontend:1.0 .
 
 `backend/Dockerfile.runtime` 要求 `backend/target/` 下存在 jar；`backend/.dockerignore` 已放行 `target/*.jar`，改版本号不需改 Dockerfile。
 
-**部署前必做：目录属主。** 镜像内以非 root 用户 `app`（uid/gid 10001）运行；报告与上传目录是宿主机 bind mount，必须让 10001 可写，否则导出报告与上传导入会失败——容器能正常启动，故障只在用到这两个功能时才暴露：
+**目录属主（已在上面步骤 2 做过，这里是原理）**：镜像内以非 root 用户 `app`（uid/gid 10001）运行；报告与上传目录是宿主机 bind mount，必须让 10001 可写，否则导出报告与上传导入会失败——容器能正常启动，故障只在用到这两个功能时才暴露。`backend` 以非 root 落地是刻意的：即使应用被攻破，容器内进程也没有宿主机目录的写权限。
+
+`${TALENT_HOME}/data` 为只读挂载（`:ro`），无需改属主。
+
+#### 字体与报告导出
+
+后端镜像内置 `font-wqy-zenhei`（文泉驿正黑），PDF 导出不依赖目标机准备字体文件：
+
+- `REPORT_FONT_PATH` 留空 → 自动探测：先找宿主 `${TALENT_HOME}/fonts/simhei.ttf`，没有则用镜像自带的 `/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc`
+- 想指定字体（例如宿主已放黑体）：在 `.env` 里写绝对路径，比自动探测优先
+- 显式填了不存在的路径会**直接报错**，不会静默换字体——避免排版结果不可预期
+- 该字体包是 `.ttc`（字体集合），代码按扩展名分流用 `TrueTypeCollection` 解析；`.ttf` 走原始快路径
+
+**部署机不放源码时**：compose 里 `backend` 与 `nginx` 都同时写了 `build:` 和 `image:`，`image` 命中时不会触发构建。所以可以在一台有源码的机器上构建好，再把镜像搬过去：
 
 ```bash
-chown -R 10001:10001 /opt/talent/reports /opt/talent/uploads
+docker save talent-backend:1.0 talent-frontend:1.0 | ssh <部署机> 'docker load'
 ```
-
-`/opt/talent/data` 为只读挂载（`:ro`），无需改属主。
-
-**部署机不放源码时**：compose 的 nginx 服务带 `build.context: ../frontend`，目标机若无前端源码，用 `docker save talent-frontend:1.0 | ssh <部署机> 'docker load'` 预先导入镜像即可——`image` 已存在时 `docker compose up -d` 不会触发构建。
 
 **TLS 说明**：后端镜像 ENTRYPOINT 固定 `-Djdk.tls.client.protocols=TLSv1.2`。Temurin 8u514 默认启用 TLS1.3，与本项目 MySQL 8.0 的 TLS1.3 实现握手失败（实测表现为启动即 `SSLHandshakeException: handshake_failure`）。通信仍加密，只是客户端协议限为 1.2；升级 MySQL 或更换 JDK 后需重测再决定是否移除。
 

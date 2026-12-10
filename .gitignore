@@ -34,3 +34,8 @@ deploy/nginx/certs/
 
 # 本机 npm 缓存路径（Windows 绝对路径），换环境即失效；缓存由 env.sh 的 npm_config_cache 统一指定
 frontend/.npmrc
+
+# 演示视频等大体积产物：Git 历史不可压缩，入库后每个 clone 都要付这 13 MB
+# 交付走单独渠道（网盘/附件），需要时用 git add -f 强制加入
+*.mp4
+*.mov

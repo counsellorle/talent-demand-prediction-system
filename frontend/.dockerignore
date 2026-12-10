@@ -10,6 +10,13 @@ dist
 # .npmrc 记录了本机（Windows）的 cache/tmp 绝对路径，Linux 容器里不适用，
 # 带进上下文会让 npm 在容器内创建 "F:" 之类的怪目录或直接失败。
 .npmrc
+
+# 本地 env 文件不进构建上下文：Dockerfile 里有 COPY . .，而 Vite 会把 VITE_* 静态编进
+# bundle（任何访客都能读到）。用 .env* 覆盖 .env / .env.local / .env.production 等全部变体
+# ——只排 .env 会漏掉 .env.production，而它在 npm run build 时恰好会被加载。
+# .env.example 是纯占位、需要保留供参考，用 ! 重新纳入。
+.env*
+!.env.example
 # 注意：tests/ 与 vitest.config.ts 刻意不排除。
 # tsconfig.json 的 include 覆盖了它们，构建第一步 vue-tsc --noEmit 会一并做类型检查；
 # 删掉会让类型检查范围与本地不一致，反而可能掩盖问题。

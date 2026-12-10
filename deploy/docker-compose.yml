@@ -6,7 +6,9 @@
 #   - Redis 保留 requirepass（本项目 AuthService 刷新令牌存储依赖，b2cmall 无密码）；
 #   - Nacos 保留鉴权开关（M6 安全加固）；镜像沿用虚拟机已有的 v2.2.3。
 # 数据卷：沿用虚拟机上已有的 bind mount /opt/talent/mysql、/opt/talent/redis，停旧容器不丢数据。
-version: "3.8"
+# 宿主根目录可通过 TALENT_HOME 覆盖（见 .env.example），容器内路径固定为 /opt/talent。
+#
+# 注：不再写 version: "3.8"。Compose v2 已忽略该字段并每次告警，留着只会污染输出。
 
 services:
   # ---------------- MySQL ----------------
@@ -25,7 +27,7 @@ services:
       # P2：只绑本机回环；外部访问走 SSH 隧道（ssh -L 3306:127.0.0.1:3306 root@<host>）
       - "127.0.0.1:3306:3306"
     volumes:
-      - /opt/talent/mysql:/var/lib/mysql
+      - ${TALENT_HOME:-/opt/talent}/mysql:/var/lib/mysql
     networks:
       - talent-net
     healthcheck:
@@ -46,7 +48,7 @@ services:
       # P2：只绑本机回环
       - "127.0.0.1:6379:6379"
     volumes:
-      - /opt/talent/redis:/data
+      - ${TALENT_HOME:-/opt/talent}/redis:/data
     networks:
       - talent-net
     healthcheck:
@@ -56,6 +58,12 @@ services:
       retries: 10
 
   # ---------------- Nacos ----------------
+  # 现状（2026-12-10 核查）：后端未接入注册中心——pom 无 spring-cloud-alibaba 依赖、
+  # application.yml 无 nacos 配置、Java 源码零引用、生产后端日志零条 nacos 记录。
+  # 保留它是为 M7 服务拆分预留，但代价明确：常驻约 480 MB 内存（比后端本身还多），
+  # 多占 3 个端口，且是「陌生环境起不来」的头号干扰项。
+  # 确认不再需要时，删掉本服务与 backend.environment 里的 NACOS_ADDR 即可：
+  #   docker stop talent-nacos && docker rm talent-nacos   # 回收内存
   nacos:
     image: nacos/nacos-server:v2.2.3
     container_name: talent-nacos
@@ -65,9 +73,12 @@ services:
       PREFER_HOST_MODE: hostname
       TZ: Asia/Shanghai
       NACOS_AUTH_ENABLE: ${NACOS_AUTH_ENABLE:-true}
-      NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN}
+      # 默认值是 openssl rand -base64 32 生成的公开占位串（解码后 32 字节，满足 Nacos 的
+      # 长度校验）。它出现在公开仓库里，不具备任何保密性，仅用于让本地/演示环境能起来；
+      # 生产必须在 .env 里换成自己的值。加引号是因为默认值里含 = 和 +，裸写容易被 YAML 误读。
+      NACOS_AUTH_TOKEN: "${NACOS_AUTH_TOKEN:-HYEIRyWpZfV2ZjjwvdNYrB58+15smme1uw9EU2AcQk0=}"
       NACOS_AUTH_IDENTITY_KEY: serverIdentity
-      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE}
+      NACOS_AUTH_IDENTITY_VALUE: "${NACOS_AUTH_IDENTITY_VALUE:-talent-identity}"
     ports:
       # P2：Nacos 控制台/通信端口只绑本机回环，不对局域网暴露
       - "127.0.0.1:8848:8848"
@@ -83,6 +94,12 @@ services:
 
   # ---------------- 后端（模块化单体） ----------------
   backend:
+    # build + image 同时存在的作用：本地已有 talent-backend:1.0 就直接用（部署机只放镜像的场景），
+    # 没有才现场构建并用 image 指定的名字打 tag。缺 build 时 compose 只认 image，
+    # 会去 Docker Hub 拉一个并不存在的公开镜像，直接失败。
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
     image: talent-backend:1.0
     container_name: talent-backend
     restart: unless-stopped
@@ -122,8 +139,10 @@ services:
       COLLECTION_HTTP_TIMEOUT_MS: ${COLLECTION_HTTP_TIMEOUT_MS:-10000}
       # 预警阈值（环比变化率，0.08=8%，OPEN-07 可配置口径）
       WARNING_THRESHOLD: ${WARNING_THRESHOLD:-0.08}
-      # 报告导出中文字体（容器内仅有 DejaVu，缺中文字体会导致 PDF 生成失败）
-      REPORT_FONT_PATH: ${REPORT_FONT_PATH:-/opt/talent/fonts/simhei.ttf}
+      # 报告导出中文字体：留空则由 PdfExporter 自动探测（生产优先 simhei.ttf，
+      # 容器内回退到镜像自带的文泉驿正黑）。显式填写的路径不存在时会直接报错，
+      # 这是有意设计——避免悄悄换成别的字体让排版结果不可预期。
+      REPORT_FONT_PATH: ${REPORT_FONT_PATH:-}
       # 报告产物目录：挂载到宿主机，容器重建后已生成报告仍可下载
       REPORT_OUTPUT_DIR: /opt/talent/reports
       # 上传导入：目录、单文件大小与行数上限（超限显式拒绝）
@@ -139,19 +158,24 @@ services:
       # P2：后端只经 nginx 对外，8080 不再直连（否则 /v3/api-docs 等可绕过 nginx 访问）
       - "127.0.0.1:8080:8080"
     volumes:
-      - /opt/talent/fonts:/opt/talent/fonts:ro
-      - /opt/talent/reports:/opt/talent/reports
+      # 宿主根目录可用 TALENT_HOME 覆盖（默认 /opt/talent）；容器内路径保持不变，
+      # 换机器时不必再改这些挂载目标。
+      - ${TALENT_HOME:-/opt/talent}/fonts:/opt/talent/fonts:ro
+      - ${TALENT_HOME:-/opt/talent}/reports:/opt/talent/reports
       # 上传导入目录（可写）：用户上传的 CSV/XLSX 落在这里
-      - /opt/talent/uploads:/opt/talent/uploads
+      - ${TALENT_HOME:-/opt/talent}/uploads:/opt/talent/uploads
       # 采集数据集目录（Excel/CSV 放入即被任务读取；只读挂载避免容器改写原始数据）
-      - /opt/talent/data:/opt/talent/data:ro
+      - ${TALENT_HOME:-/opt/talent}/data:/opt/talent/data:ro
     depends_on:
       mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
-      nacos:
-        condition: service_healthy
+      # 刻意不依赖 nacos：后端没有引入 spring-cloud-alibaba，pom 无该依赖、application.yml
+      # 无 nacos 配置、代码里也没有任何引用（2026-12-10 全仓检索确认），启动日志里 0 条
+      # nacos 记录。之前写 service_healthy 会让一个用不上的服务决定后端能否启动：
+      # Nacos 的 NACOS_AUTH_TOKEN 长度不达标时它会直接退出，表现为「所有容器都创建了，
+      # 后端一直不启动」，而日志没有任何指向真正原因的线索。
     networks:
       - talent-net
 

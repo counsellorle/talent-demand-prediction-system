@@ -1,0 +1,5 @@
+# Dockerfile 的续行符（反斜杠）后面若跟 CR，会被当成命令的一部分导致构建失败。
+# 仓库统一用 LF 保存这三类文件，避免在 Windows 上编辑后 checkout 到 Linux 构建出错。
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+*.dockerignore text eol=lf

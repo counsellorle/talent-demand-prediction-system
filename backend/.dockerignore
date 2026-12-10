@@ -1,0 +1,12 @@
+# 构建上下文裁剪：只让 Dockerfile 需要的东西进入上下文。
+# 源码构建版需要 pom.xml + src；运行时版需要 target/*.jar。
+
+# target 下除 jar 外都是中间产物（classes、依赖副本），传进上下文只会拖慢构建
+target/*
+!target/*.jar
+
+# 本地缓存、日志、IDE 配置
+.cache
+*.log
+.idea
+*.iml

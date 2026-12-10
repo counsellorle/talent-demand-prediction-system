@@ -1,0 +1,15 @@
+# 构建上下文裁剪：node_modules 必须在容器内由 npm ci 重新安装，
+# 直接拷进去会带入宿主平台（Windows）的二进制与绝对路径。
+
+node_modules
+dist
+.cache
+*.log
+.vite
+
+# .npmrc 记录了本机（Windows）的 cache/tmp 绝对路径，Linux 容器里不适用，
+# 带进上下文会让 npm 在容器内创建 "F:" 之类的怪目录或直接失败。
+.npmrc
+# 注意：tests/ 与 vitest.config.ts 刻意不排除。
+# tsconfig.json 的 include 覆盖了它们，构建第一步 vue-tsc --noEmit 会一并做类型检查；
+# 删掉会让类型检查范围与本地不一致，反而可能掩盖问题。

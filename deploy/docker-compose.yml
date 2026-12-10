@@ -155,15 +155,22 @@ services:
     networks:
       - talent-net
 
-  # ---------------- Nginx ----------------
+  # ---------------- Nginx（前端静态产物） ----------------
+  # 前端不再 bind mount 宿主机的 dist 目录：构建依赖收敛到镜像内（node 构建 → nginx 托管），
+  # 否则换一台机器就得先在宿主机装 Node 才能复现，构建环境不可控。
+  # context 相对本文件指向仓库内 frontend/；若部署机只放镜像不放源码，
+  # 用 image 字段直接拉取/加载预先构建好的 talent-frontend:1.0 即可（有镜像时不会触发构建）。
   nginx:
-    image: nginx:1.25-alpine
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    image: talent-frontend:1.0
     container_name: talent-nginx
     restart: unless-stopped
     ports:
       - "80:80"
     volumes:
-      - /opt/talent/frontend/dist:/usr/share/nginx/html:ro
+      # 仅挂配置：upstream 依赖编排服务名 backend:8080，写进镜像会把拓扑写死
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - backend

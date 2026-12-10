@@ -1,6 +1,29 @@
-# 运行时镜像：本地已 mvn package 生成 jar，此处仅 COPY，避免在部署机重复编译/拉 Maven 依赖。
-FROM openjdk:8-jre-slim
+# 后端镜像（运行时版）：假定宿主已 mvn package 生成 JAR，此处只装包不编译。
+#
+# 适用场景：部署机访问 Maven Central 慢/受限，或需要与源码构建版本严格对应的同一份 jar。
+# 与 Dockerfile 的差别只有“jar 从哪来”，运行阶段（基础镜像、非 root、入口）完全一致。
+#
+# 构建（在 backend/ 目录）：
+#   mvn -DskipTests package
+#   docker build -f Dockerfile.runtime -t talent-backend:1.0 .
+#
+# 前提：backend/.dockerignore 排除了 target/* 但保留 target/*.jar，
+#       否则 jar 进不了构建上下文，COPY 会失败。
+
+FROM eclipse-temurin:8-jre-alpine
+
+RUN apk add --no-cache tzdata \
+ && addgroup -S -g 10001 app \
+ && adduser -S -u 10001 -G app app
+
 WORKDIR /app
-COPY target/talent-backend-0.0.1-SNAPSHOT.jar app.jar
+
+# 通配符匹配实际产物名，改版本号不用改本文件
+COPY --chown=app:app target/*.jar /app/app.jar
+
+USER app
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+
+# TLS 参数原因见 Dockerfile 同名注释：Temurin 8u514 的 TLS1.3 与 MySQL 8.0 握手失败，
+# 限定客户端协议为 TLSv1.2 可稳定连接（通信仍加密）
+ENTRYPOINT ["java", "-Djdk.tls.client.protocols=TLSv1.2", "-jar", "/app/app.jar"]
